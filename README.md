@@ -83,6 +83,28 @@ py -3.12 -m venv .venv
 - **MISP** (optional): set `DFIR_MISP_URL` and `DFIR_MISP_KEY`. `misp pull` downloads attributes into the
   watchlist. `misp lookup` sends this investigation's non-internal IOC values only, and only with `--yes-send-to-misp`.
 
+### Phase 5: unified timeline
+
+```powershell
+.\.venv\Scripts\python.exe -m dfirworkbench timeline show <investigation-id> --start 2026-11-27T10:00:00Z --highlighted
+.\.venv\Scripts\python.exe -m dfirworkbench timeline context <investigation-id> rec:<record-id> --minutes 10
+.\.venv\Scripts\python.exe -m dfirworkbench timeline windows <investigation-id>      # clusters of suspicious activity
+.\.venv\Scripts\python.exe -m dfirworkbench timeline correlate <investigation-id>    # entities/IOCs across sources
+.\.venv\Scripts\python.exe -m dfirworkbench timeline export <investigation-id> --format csv --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench clock set <evidence-id> --offset-seconds 300 --reason "measured vs NTP" --by "Lead"
+.\.venv\Scripts\python.exe -m dfirworkbench note add <investigation-id> --text "..." --link-type event --link-id rec:<id> --by "Lead"
+.\.venv\Scripts\python.exe -m dfirworkbench workspace <investigation-id>
+```
+
+The timeline is computed from the stored records every time, so it always matches the evidence.
+Each event has a stable ID, its UTC time, the original source text, the source timezone and a time
+confidence (`high` = offset in the source, `medium` = zone supplied by the analyst), plus the evidence
+and source reference. Events from sources without a timezone are **listed separately as undated, with
+the exact re-run command to fix them, and never placed on the UTC axis by guesswork**. Clock offsets are
+documented per evidence with a reason; the recorded time is always shown next to the adjusted one.
+Exports (CSV/JSON) include undated events, use fixed-precision timestamps, get a `.sha256` sidecar
+and are written to the audit log.
+
 Data is stored in `workbench_data/` (git-ignored) or in `--data-dir` / `$DFIR_DATA_DIR`. On Windows
 without long-path support, keep the data directory short (e.g. `C:\DFIR\data`).
 
