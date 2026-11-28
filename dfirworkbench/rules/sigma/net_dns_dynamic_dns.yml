@@ -1,0 +1,22 @@
+title: DNS Query for a Dynamic DNS or Tor Domain
+id: 5c14fe0d-0cea-4bf0-9ee4-d737c66c0945
+status: experimental
+description: Detects DNS lookups of dynamic-DNS providers or .onion names, often used for C2 infrastructure.
+author: DFIRWorkbench
+date: 2026-11-28
+tags:
+    - attack.command-and-control
+    - attack.t1568
+logsource:
+    category: dns
+detection:
+    selection:
+        query|endswith:
+            - '.duckdns.org'
+            - '.no-ip.org'
+            - '.ddns.net'
+            - '.onion'
+    condition: selection
+falsepositives:
+    - Home users running their own services
+level: medium

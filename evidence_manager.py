@@ -123,9 +123,16 @@ class EvidenceManager:
         if evidence is None:
             raise ValueError(f"Evidence not found: {evidence_id}")
 
-        stored_path = Path(evidence.get("stored_path"))
-        if not stored_path.exists():
-            raise FileNotFoundError(f"Stored evidence missing: {stored_path}")
+        stored_path = Path(evidence.get("stored_path") or "")
+        if not stored_path.is_file():
+            # The recorded absolute path goes stale when the project folder moves
+            # (e.g. the old "Digital Evidence Manager" location). Fall back to the copy
+            # stored beside this case's metadata.json.
+            fallback = self.case_root / case_id / Path(evidence.get("stored_name", "")).name
+            if evidence.get("stored_name") and fallback.is_file():
+                stored_path = fallback
+            else:
+                raise FileNotFoundError(f"Stored evidence missing: {stored_path}")
 
         # Determine expected hash and algorithm, supporting legacy 'sha256' entries.
         expected_hash = evidence.get("hash") or evidence.get("sha256")

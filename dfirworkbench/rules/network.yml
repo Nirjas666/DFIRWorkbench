@@ -1,0 +1,25 @@
+# Network detection thresholds for DFIRWorkbench. Every network finding is INFERRED from traffic
+# patterns; none of them proves malicious intent on its own.
+
+port_scan:
+  distinct_ports_one_host: 25     # SYNs from one source to >= N ports on one destination
+  window_seconds: 300
+host_sweep:
+  distinct_hosts_one_port: 20     # SYNs from one source to >= N hosts on the same port
+  window_seconds: 300
+beaconing:
+  min_events: 8                   # connection starts to the same dst:port
+  max_jitter_ratio: 0.15          # stdev / mean of the intervals
+  min_interval_seconds: 5
+exfiltration:
+  min_bytes_out: 52428800         # 50 MiB from one internal host to one external host
+  min_out_in_ratio: 5
+dns_tunneling:
+  max_label_length: 50
+  unique_subdomains_per_domain: 60
+  entropy_threshold: 4.0          # Shannon entropy (bits/char) of the longest label
+suspicious_ports: [4444, 1337, 31337, 6666, 6667, 6697, 9001, 9030, 5555, 12345, 54321]
+common_ports: [20, 21, 22, 25, 53, 67, 68, 80, 110, 123, 137, 138, 139, 143, 389, 443, 445, 465, 587,
+               636, 853, 993, 995, 1433, 3306, 3389, 5353, 5355, 5432, 8080, 8443]
+scripted_user_agents: ['curl/', 'wget/', 'python-requests', 'python-urllib', 'powershell', 'go-http-client',
+                       'libwww-perl', 'certutil', 'microsoft bits']

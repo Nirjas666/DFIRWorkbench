@@ -1,0 +1,31 @@
+title: Office Application Spawning a Shell or Script Host
+id: aa4b7c3e-650b-4bd2-829c-64de98eed0e5
+status: test
+description: Detects Microsoft Office applications starting command interpreters, typical of malicious macros.
+author: DFIRWorkbench
+date: 2026-11-28
+tags:
+    - attack.execution
+    - attack.t1204.002
+    - attack.t1059.001
+logsource:
+    product: windows
+    category: process_creation
+detection:
+    selection:
+        ParentImage|endswith:
+            - '\WINWORD.EXE'
+            - '\EXCEL.EXE'
+            - '\POWERPNT.EXE'
+            - '\OUTLOOK.EXE'
+        Image|endswith:
+            - '\cmd.exe'
+            - '\powershell.exe'
+            - '\pwsh.exe'
+            - '\wscript.exe'
+            - '\cscript.exe'
+            - '\mshta.exe'
+    condition: selection
+falsepositives:
+    - Legitimate add-ins that launch helpers
+level: high

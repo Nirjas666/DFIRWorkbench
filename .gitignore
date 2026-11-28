@@ -9,3 +9,9 @@ venv/
 .vscode/
 .DS_Store
 data/reports/
+
+# DFIRWorkbench runtime data (database, evidence store, reports) - never commit evidence
+workbench_data/
+.venv/
+.pytest_cache/
+*.egg-info/
