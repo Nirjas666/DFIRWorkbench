@@ -1,0 +1,22 @@
+title: PowerShell Script Block Referencing AMSI Internals
+id: e6763214-94a7-4f61-ae7c-e07896f468f7
+status: test
+description: Detects script blocks that reference AMSI implementation details, usually to disable script scanning.
+author: DFIRWorkbench
+date: 2026-11-28
+tags:
+    - attack.defense-evasion
+    - attack.t1562.001
+logsource:
+    product: windows
+    category: ps_script
+detection:
+    selection:
+        ScriptBlockText|contains:
+            - 'AmsiUtils'
+            - 'amsiInitFailed'
+            - 'AmsiScanBuffer'
+    condition: selection
+falsepositives:
+    - Security research scripts
+level: high

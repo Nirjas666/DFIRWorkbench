@@ -1,0 +1,22 @@
+title: Interactive Root Shell Through Sudo
+id: a250b591-1f62-463f-97de-fcd1a10aac19
+status: experimental
+description: Detects sudo invocations that start an interactive shell as root.
+author: DFIRWorkbench
+date: 2026-11-28
+tags:
+    - attack.privilege-escalation
+    - attack.t1548.003
+logsource:
+    product: linux
+    service: auth
+detection:
+    keywords:
+        - 'USER=root ; COMMAND=/bin/bash'
+        - 'USER=root ; COMMAND=/bin/sh'
+        - 'USER=root ; COMMAND=/usr/bin/bash'
+        - 'USER=root ; COMMAND=/bin/su'
+    condition: keywords
+falsepositives:
+    - Administrators working interactively
+level: medium

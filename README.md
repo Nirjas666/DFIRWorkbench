@@ -1,4 +1,98 @@
-# Digital Evidence Organizer (Cyber Forensics Tool)
+# DFIRWorkbench
+
+DFIRWorkbench is being developed in phases into a digital forensics and incident response platform.
+**Phase 2 (core foundation)** adds the `dfirworkbench/` package: an SQLite-backed evidence store with
+SHA-256 + SHA-512 hashing, read-only preserved copies, working copies, chain of custody, a
+hash-chained (tamper-evident) audit log, evidence manifests, and a read-only importer for the
+original JSON cases below. Forensic analysis engines, the API and the web UI are not built yet.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m dfirworkbench investigation create --title "Test case" --lead "Your Name" --severity high
+python -m dfirworkbench evidence add <investigation-id> .\sample_evidence.txt --by "Your Name" --type file
+python -m dfirworkbench evidence verify <evidence-id> --by "Your Name"
+python -m dfirworkbench evidence custody <evidence-id>
+python -m dfirworkbench manifest <investigation-id> --by "Your Name"
+python -m dfirworkbench audit verify
+python -m dfirworkbench import-legacy --by "Your Name"   # copies data/cases/* in; never modifies it
+python -m pytest
+```
+
+### Phase 3: forensic analysis engines
+
+Every analysis verifies the preserved original, makes a fresh working copy, runs the module on the
+copy, and stores the run, normalised artifact records, and findings that each point back to their
+supporting records and source lines/packets. Findings are tagged `observed` (recorded directly in
+the evidence) or `inferred` (a heuristic or threshold), and carry *candidate* ATT&CK IDs only.
+
+| Module | Input | Needs |
+|---|---|---|
+| `linux.auth` | auth.log / secure (SSH, sudo, su, useradd/usermod) | nothing |
+| `linux.shell_history`, `linux.cron`, `linux.systemd`, `linux.packages` | history, crontabs, unit files, dpkg/apt logs | nothing |
+| `windows.events_xml` | `wevtutil qe <log> /f:xml` export | nothing |
+| `windows.evtx` | binary .evtx | python-evtx, or Windows `wevtutil` |
+| `windows.reg_export` | `.reg` export (Run keys, services, IFEO, Winlogon, UserAssist, BAM, USBSTOR, RunMRU) | nothing |
+| `network.pcap` | PCAP / PCAPNG (flows, DNS, HTTP, TLS SNI, scans, beaconing, volume) | nothing |
+| `memory.volatility` | memory image | Volatility 3 |
+| `disk.tsk` / `disk.bodyfile` | disk image / TSK bodyfile | The Sleuth Kit / nothing |
+
+```powershell
+python -m dfirworkbench tools                      # what is installed, versions, install hints
+python -m dfirworkbench modules
+python -m dfirworkbench analyze <evidence-id> linux.auth --by "Your Name" --opt source_tz=Asia/Kolkata --opt year=2026
+python -m dfirworkbench findings <investigation-id> --min-severity medium
+python -m dfirworkbench records <investigation-id> --category authentication --search 203.0.113.50
+```
+
+Zone-less timestamps (classic syslog, dpkg) are converted to UTC only when you pass `source_tz`;
+otherwise `timestamp_utc` is left empty and the run says so. Detection thresholds and patterns
+live in `dfirworkbench/rules/*.yml`; copy them to a folder and pass `--opt rules_dir=<folder>` to tune them.
+Modules whose tool is missing finish with status `tool_unavailable` and produce no results.
+
+### Phase 4: threat intelligence and detection
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt     # exact tested pins: requirements-lock.txt
+.\.venv\Scripts\python.exe -m dfirworkbench iocs extract <investigation-id> --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench watchlist import-stix feed.json --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench iocs correlate <investigation-id> --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench analyze <evidence-id> malware.triage --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench analyze <evidence-id> malware.yara --by "Your Name" --opt rules_dir=C:\rules\yara
+.\.venv\Scripts\python.exe -m dfirworkbench sigma run <investigation-id> --by "Your Name" --rules-dir C:\rules\sigma
+.\.venv\Scripts\python.exe -m dfirworkbench attack map <investigation-id> --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench attack review <investigation-id> T1490 --status confirmed --note "why" --by "Lead"
+.\.venv\Scripts\python.exe -m dfirworkbench attack layer <investigation-id> --out layer.json   # ATT&CK Navigator
+```
+
+- **IOCs**: IPv4/IPv6, domains, URLs, MD5/SHA-1/SHA-256, e-mail, file paths and mutexes are extracted from
+  stored records (defanged input is refanged), normalised, deduplicated and linked to every record they occur in.
+- **Local IOC database** (`watchlist`): manual entries, CSV, STIX 2.1 bundles, or MISP. Correlation stores a
+  match history and creates `INTEL-MATCH-001` findings that point at the matching records. Benign
+  (allow-list) entries never produce findings. Indicators shared with other investigations are reported too.
+- **Malware triage** is static only (samples are never executed): file type, hashes, entropy, PE
+  headers/sections/imports (own parser, cross-checked against pefile), document/archive structure,
+  strings and IOCs in strings.
+- **YARA**: built-in *heuristic* rules plus your own rule folder; every rule file is compile-checked first.
+  A match is reported as a signature hit, not a malware verdict.
+- **Sigma**: a built-in engine evaluates Sigma rules against the stored records (see
+  `dfirworkbench/detection/sigma.py` for supported log sources and modifiers; unsupported rules are
+  skipped and listed with the reason).
+- **ATT&CK mapping**: `observed` (directly recorded), `suspected` (inferred), `weak` (low-confidence
+  inference only, not counted as mapped). Only an analyst can mark a technique `confirmed`, and a note is required.
+- **MISP** (optional): set `DFIR_MISP_URL` and `DFIR_MISP_KEY`. `misp pull` downloads attributes into the
+  watchlist. `misp lookup` sends this investigation's non-internal IOC values only, and only with `--yes-send-to-misp`.
+
+Data is stored in `workbench_data/` (git-ignored) or in `--data-dir` / `$DFIR_DATA_DIR`. On Windows
+without long-path support, keep the data directory short (e.g. `C:\DFIR\data`).
+
+Limits: the read-only flag on preserved copies only guards against accidental edits. It is **not**
+a forensic write-blocker. The audit chain is tamper-evident (edits and deletions are detected) but
+not tamper-proof, so record `audit verify`'s `head_hash` outside the database.
+
+---
+
+## Legacy CLI: Digital Evidence Organizer (Cyber Forensics Tool)
 
 A Python-based digital forensics simulator that supports chain-of-custody workflows, evidence hashing, case management, tagging, integrity verification, and report export.
 

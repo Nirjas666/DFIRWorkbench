@@ -1,1 +1,21 @@
+# DFIRWorkbench dependencies. Minimums are the versions tested in the project .venv
+# (Python 3.12.7, Windows 10) on 2026-11-28; exact pins are in requirements-lock.txt.
+#
+#   py -3.12 -m venv .venv
+#   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# core
 colorama>=0.4.6
+sqlalchemy>=2.1.9,<3
+pydantic>=2.14.4,<3
+pyyaml>=6.0.4
+tzdata>=2026.6; sys_platform == "win32"
+
+# optional forensic libraries (modules report tool_unavailable without them)
+python-evtx>=0.8.1        # windows.evtx
+regipy>=6.5.0             # raw registry hives (planned module)
+volatility3>=2.28.2       # memory.volatility (provides vol / vol.exe)
+yara-python>=4.5.4        # malware.yara
+
+# tests
+pytest>=9.2.0
