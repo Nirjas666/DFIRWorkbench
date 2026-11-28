@@ -1,0 +1,484 @@
+{
+  "note": "Curated subset of MITRE ATT&CK Enterprise covering the techniques DFIRWorkbench rules reference. Import the full enterprise-attack.json STIX bundle with `python -m dfirworkbench attack import <file>` to replace it.",
+  "source": "builtin-subset",
+  "techniques": {
+    "T1003": {
+      "name": "OS Credential Dumping",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1003.001": {
+      "name": "LSASS Memory",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1003.002": {
+      "name": "Security Account Manager",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1003.003": {
+      "name": "NTDS",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1003.008": {
+      "name": "/etc/passwd and /etc/shadow",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1014": {
+      "name": "Rootkit",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1018": {
+      "name": "Remote System Discovery",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1021": {
+      "name": "Remote Services",
+      "tactics": [
+        "lateral-movement"
+      ]
+    },
+    "T1021.001": {
+      "name": "Remote Desktop Protocol",
+      "tactics": [
+        "lateral-movement"
+      ]
+    },
+    "T1027": {
+      "name": "Obfuscated Files or Information",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1027.002": {
+      "name": "Software Packing",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1033": {
+      "name": "System Owner/User Discovery",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1036": {
+      "name": "Masquerading",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1036.005": {
+      "name": "Match Legitimate Name or Location",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1036.007": {
+      "name": "Double File Extension",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1041": {
+      "name": "Exfiltration Over C2 Channel",
+      "tactics": [
+        "exfiltration"
+      ]
+    },
+    "T1046": {
+      "name": "Network Service Discovery",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1048": {
+      "name": "Exfiltration Over Alternative Protocol",
+      "tactics": [
+        "exfiltration"
+      ]
+    },
+    "T1053": {
+      "name": "Scheduled Task/Job",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1053.003": {
+      "name": "Cron",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1053.005": {
+      "name": "Scheduled Task",
+      "tactics": [
+        "execution",
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1055": {
+      "name": "Process Injection",
+      "tactics": [
+        "defense-evasion",
+        "privilege-escalation"
+      ]
+    },
+    "T1059": {
+      "name": "Command and Scripting Interpreter",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1059.001": {
+      "name": "PowerShell",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1059.004": {
+      "name": "Unix Shell",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1069": {
+      "name": "Permission Groups Discovery",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1069.002": {
+      "name": "Domain Groups",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1070": {
+      "name": "Indicator Removal",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1070.001": {
+      "name": "Clear Windows Event Logs",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1070.003": {
+      "name": "Clear Command History",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1071": {
+      "name": "Application Layer Protocol",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1071.004": {
+      "name": "DNS",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1078": {
+      "name": "Valid Accounts",
+      "tactics": [
+        "defense-evasion",
+        "persistence",
+        "privilege-escalation",
+        "initial-access"
+      ]
+    },
+    "T1098": {
+      "name": "Account Manipulation",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1098.004": {
+      "name": "SSH Authorized Keys",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1105": {
+      "name": "Ingress Tool Transfer",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1110": {
+      "name": "Brute Force",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1110.001": {
+      "name": "Password Guessing",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1110.003": {
+      "name": "Password Spraying",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1136": {
+      "name": "Create Account",
+      "tactics": [
+        "persistence"
+      ]
+    },
+    "T1136.001": {
+      "name": "Local Account",
+      "tactics": [
+        "persistence"
+      ]
+    },
+    "T1136.002": {
+      "name": "Domain Account",
+      "tactics": [
+        "persistence"
+      ]
+    },
+    "T1204": {
+      "name": "User Execution",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1204.002": {
+      "name": "Malicious File",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1218": {
+      "name": "System Binary Proxy Execution",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1218.005": {
+      "name": "Mshta",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1218.010": {
+      "name": "Regsvr32",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1218.011": {
+      "name": "Rundll32",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1482": {
+      "name": "Domain Trust Discovery",
+      "tactics": [
+        "discovery"
+      ]
+    },
+    "T1490": {
+      "name": "Inhibit System Recovery",
+      "tactics": [
+        "impact"
+      ]
+    },
+    "T1505": {
+      "name": "Server Software Component",
+      "tactics": [
+        "persistence"
+      ]
+    },
+    "T1505.003": {
+      "name": "Web Shell",
+      "tactics": [
+        "persistence"
+      ]
+    },
+    "T1543": {
+      "name": "Create or Modify System Process",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1543.002": {
+      "name": "Systemd Service",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1543.003": {
+      "name": "Windows Service",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1546": {
+      "name": "Event Triggered Execution",
+      "tactics": [
+        "privilege-escalation",
+        "persistence"
+      ]
+    },
+    "T1546.012": {
+      "name": "Image File Execution Options Injection",
+      "tactics": [
+        "privilege-escalation",
+        "persistence"
+      ]
+    },
+    "T1547": {
+      "name": "Boot or Logon Autostart Execution",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1547.001": {
+      "name": "Registry Run Keys / Startup Folder",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1547.004": {
+      "name": "Winlogon Helper DLL",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ]
+    },
+    "T1548": {
+      "name": "Abuse Elevation Control Mechanism",
+      "tactics": [
+        "privilege-escalation",
+        "defense-evasion"
+      ]
+    },
+    "T1548.003": {
+      "name": "Sudo and Sudo Caching",
+      "tactics": [
+        "privilege-escalation",
+        "defense-evasion"
+      ]
+    },
+    "T1552": {
+      "name": "Unsecured Credentials",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1552.004": {
+      "name": "Private Keys",
+      "tactics": [
+        "credential-access"
+      ]
+    },
+    "T1562": {
+      "name": "Impair Defenses",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1562.001": {
+      "name": "Disable or Modify Tools",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1562.004": {
+      "name": "Disable or Modify System Firewall",
+      "tactics": [
+        "defense-evasion"
+      ]
+    },
+    "T1566": {
+      "name": "Phishing",
+      "tactics": [
+        "initial-access"
+      ]
+    },
+    "T1566.001": {
+      "name": "Spearphishing Attachment",
+      "tactics": [
+        "initial-access"
+      ]
+    },
+    "T1568": {
+      "name": "Dynamic Resolution",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1568.002": {
+      "name": "Domain Generation Algorithms",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1569": {
+      "name": "System Services",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1569.002": {
+      "name": "Service Execution",
+      "tactics": [
+        "execution"
+      ]
+    },
+    "T1571": {
+      "name": "Non-Standard Port",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1573": {
+      "name": "Encrypted Channel",
+      "tactics": [
+        "command-and-control"
+      ]
+    },
+    "T1620": {
+      "name": "Reflective Code Loading",
+      "tactics": [
+        "defense-evasion"
+      ]
+    }
+  }
+}

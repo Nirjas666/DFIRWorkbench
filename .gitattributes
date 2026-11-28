@@ -1,0 +1,11 @@
+# Evidence and forensic fixtures must be stored byte-for-byte. Without this, Git's
+# core.autocrlf rewrites LF->CRLF on Windows checkouts and evidence hashes stop matching.
+data/cases/** -text
+tests/fixtures/** -text
+*.evtx binary
+*.pcap binary
+*.pcapng binary
+*.raw binary
+*.mem binary
+*.dd binary
+*.E01 binary

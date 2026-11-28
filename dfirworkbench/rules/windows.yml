@@ -1,0 +1,124 @@
+# Windows detection rules for DFIRWorkbench (event logs, registry exports).
+# applies_to scopes: cmdline (4688 / Sysmon 1), powershell (4104 script blocks), service (7045/4697 ImagePath),
+#                    task (4698 task XML), registry (autostart values, RunMRU)
+# attack: CANDIDATE technique IDs only.
+
+thresholds:
+  logon_failures:          # 4625 from one source address
+    failures: 10
+    window_seconds: 600
+  password_spray:          # distinct accounts failing from one source
+    distinct_users: 5
+    window_seconds: 900
+  success_after_failures:
+    failures: 5
+    window_seconds: 3600
+
+privileged_groups: [administrators, "domain admins", "enterprise admins", "schema admins",
+                    "backup operators", "remote desktop users", "account operators", "dnsadmins"]
+
+office_parents: [winword.exe, excel.exe, powerpnt.exe, outlook.exe, msaccess.exe, mspub.exe, onenote.exe]
+shell_children: [cmd.exe, powershell.exe, pwsh.exe, wscript.exe, cscript.exe, mshta.exe, rundll32.exe,
+                 regsvr32.exe, certutil.exe, bitsadmin.exe]
+
+# Single-quoted YAML keeps backslashes literally: each \ below is ONE backslash.
+suspicious_paths: ['\appdata\local\temp\', '\windows\temp\', '\users\public\', '\programdata\',
+                   '\$recycle.bin\', '\perflogs\', '\appdata\roaming\']
+
+patterns:
+  - id: WIN-CMD-001
+    title: Encoded PowerShell command
+    severity: high
+    confidence: medium
+    applies_to: [cmdline, service, task, registry]
+    regex: 'powershell(\.exe)?\b.*\s-(e|en|enc|enco|encod|encode|encoded|encodedcommand)\s+[A-Za-z0-9+/=]{20,}'
+    attack: [T1059.001, T1027]
+    description: PowerShell was started with a Base64-encoded command, a common way to hide intent.
+  - id: WIN-CMD-002
+    title: Download cradle
+    severity: high
+    confidence: medium
+    applies_to: [cmdline, powershell, service, task, registry]
+    regex: '(downloadstring|downloadfile|invoke-webrequest|iwr\s+http|net\.webclient|start-bitstransfer|certutil(\.exe)?\s+.*-urlcache|bitsadmin(\.exe)?\s+.*/transfer)'
+    attack: [T1105]
+    description: Command fetches remote content using a built-in utility.
+  - id: WIN-CMD-003
+    title: In-memory execution of downloaded or decoded code
+    severity: high
+    confidence: medium
+    applies_to: [cmdline, powershell, task]
+    regex: '(iex|invoke-expression)\b.*(downloadstring|frombase64string|new-object\s+net\.webclient)|\[reflection\.assembly\]::load'
+    attack: [T1059.001, T1620]
+    description: Code executed straight from a string or byte array without touching disk.
+  - id: WIN-CMD-004
+    title: Signed-binary proxy execution (LOLBin)
+    severity: high
+    confidence: medium
+    applies_to: [cmdline, service, task, registry]
+    regex: '(mshta(\.exe)?\s+(https?:|javascript:|vbscript:)|rundll32(\.exe)?\s+.*javascript:|regsvr32(\.exe)?\s+.*/i:https?:|rundll32(\.exe)?\s+\S*comsvcs\.dll\S*,?\s*minidump)'
+    attack: [T1218.005, T1218.011, T1218.010, T1003.001]
+    description: A trusted Windows binary was used to run remote script or dump memory.
+  - id: WIN-CMD-005
+    title: Shadow copy or backup destruction
+    severity: critical
+    confidence: high
+    applies_to: [cmdline, task, powershell]
+    regex: '(vssadmin(\.exe)?\s+delete\s+shadows|wmic(\.exe)?\s+shadowcopy\s+delete|bcdedit(\.exe)?\s+.*recoveryenabled\s+no|wbadmin(\.exe)?\s+delete\s+(catalog|backup)|win32_shadowcopy.*delete)'
+    attack: [T1490]
+    description: Recovery data was deleted, typical of ransomware preparation.
+  - id: WIN-CMD-006
+    title: Event log cleared from the command line
+    severity: high
+    confidence: high
+    applies_to: [cmdline, powershell]
+    regex: '(wevtutil(\.exe)?\s+(cl|clear-log)\s|clear-eventlog\b)'
+    attack: [T1070.001]
+    description: Event logs were wiped, removing evidence.
+  - id: WIN-CMD-007
+    title: Local account created or added to Administrators
+    severity: high
+    confidence: high
+    applies_to: [cmdline, powershell]
+    regex: '(net1?(\.exe)?\s+user\s+\S+\s+\S*\s*/add|net1?(\.exe)?\s+localgroup\s+administrators\s+\S+\s+/add|new-localuser|add-localgroupmember\s+.*administrators)'
+    attack: [T1136.001, T1098]
+    description: Account creation or privilege grant through built-in commands.
+  - id: WIN-CMD-008
+    title: Credential dumping tool or technique
+    severity: critical
+    confidence: medium
+    applies_to: [cmdline, powershell]
+    regex: '(sekurlsa::|lsadump::|invoke-mimikatz|procdump(64)?(\.exe)?\s+.*lsass|reg(\.exe)?\s+save\s+hklm\\(sam|security|system)\b|ntdsutil.*ifm)'
+    attack: [T1003.001, T1003.002, T1003.003]
+    description: Activity consistent with extracting credentials from LSASS, SAM or NTDS.
+  - id: WIN-CMD-009
+    title: Autostart persistence created from the command line
+    severity: medium
+    confidence: medium
+    applies_to: [cmdline, powershell]
+    regex: '(reg(\.exe)?\s+add\s+\S*\\currentversion\\run(once)?\b|schtasks(\.exe)?\s+/create\b|new-scheduledtask|sc(\.exe)?\s+create\s)'
+    attack: [T1547.001, T1053.005, T1543.003]
+    description: A Run key, scheduled task or service was created via the command line.
+  - id: WIN-CMD-010
+    title: Defender tampering
+    severity: high
+    confidence: high
+    applies_to: [cmdline, powershell, task]
+    regex: '(set-mppreference\s+.*-disable\w*\s+(\$true|1)|add-mppreference\s+.*-exclusion|disableantispyware)'
+    attack: [T1562.001]
+    description: Microsoft Defender protections were disabled or excluded.
+  - id: WIN-PS-001
+    title: AMSI bypass attempt
+    severity: high
+    confidence: high
+    applies_to: [powershell]
+    regex: '(amsiutils|amsiinitfailed|amsiscanbuffer)'
+    attack: [T1562.001]
+    description: Script references AMSI internals, usually to disable script scanning.
+  - id: WIN-CMD-011
+    title: Discovery commands
+    severity: info
+    confidence: low
+    applies_to: [cmdline]
+    regex: '\b(whoami(\.exe)?\s+/(all|priv|groups)|nltest(\.exe)?\s+/(domain_trusts|dclist)|net1?(\.exe)?\s+group\s+"?domain admins)'
+    attack: [T1033, T1482, T1069.002]
+    description: Account and domain discovery, common for both admins and intruders.

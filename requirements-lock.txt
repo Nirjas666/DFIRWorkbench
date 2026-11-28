@@ -1,0 +1,25 @@
+# Exact versions installed in the project .venv when the 143-test suite passed (2026-11-28,
+# Python 3.12.7, Windows 10). Reproduce with:  .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+annotated-types==0.8.0
+colorama==0.4.6
+construct==2.10.70
+hexdump==3.3
+inflection==0.5.1
+iniconfig==2.3.1
+packaging==26.4
+pefile==2024.8.26
+pluggy==1.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+pytest==9.2.0
+python-evtx==0.8.1
+pytz==2026.6
+PyYAML==6.0.4
+regipy==6.5.0
+SQLAlchemy==2.1.9
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+tzdata==2026.6
+volatility3==2.28.2
+yara-python==4.5.4

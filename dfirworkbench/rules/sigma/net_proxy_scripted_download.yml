@@ -1,0 +1,29 @@
+title: Executable or Script Downloaded by a Command-Line HTTP Client
+id: da4b7879-5ff2-4f6d-b593-65f987aa7d38
+status: experimental
+description: Detects HTTP requests from scripted user agents for executable or script files.
+author: DFIRWorkbench
+date: 2026-11-28
+tags:
+    - attack.command-and-control
+    - attack.t1105
+logsource:
+    category: proxy
+detection:
+    selection_ua:
+        c-useragent|startswith:
+            - 'curl/'
+            - 'Wget/'
+            - 'python-requests'
+            - 'WindowsPowerShell'
+    selection_file:
+        c-uri|endswith:
+            - '.exe'
+            - '.ps1'
+            - '.sh'
+            - '.dll'
+            - '.hta'
+    condition: all of selection_*
+falsepositives:
+    - Software deployment scripts
+level: medium

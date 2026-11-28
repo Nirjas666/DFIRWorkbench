@@ -1,0 +1,103 @@
+# Linux detection rules for DFIRWorkbench.
+# Copy this file into a folder and pass --rules-dir to override any value.
+# attack: CANDIDATE ATT&CK technique IDs only. Phase 4 mapping decides whether evidence supports them.
+
+thresholds:
+  ssh_bruteforce:
+    failures: 5            # failed SSH logins from one source...
+    window_seconds: 300    # ...within this window
+  success_after_failures:
+    failures: 3
+    window_seconds: 3600
+  sudo_auth_failures:
+    failures: 3
+    window_seconds: 600
+
+# Packages whose installation is worth an analyst's attention (dual-use, not malicious by itself).
+watch_packages: [nmap, masscan, netcat, netcat-openbsd, netcat-traditional, ncat, socat, hydra,
+                 john, hashcat, proxychains, proxychains4, tcpdump, wireshark, tshark, sshpass, tor]
+
+# Directories that legitimate services/cron jobs rarely execute from.
+suspicious_exec_dirs: ["/tmp/", "/var/tmp/", "/dev/shm/", "/run/user/"]
+
+patterns:
+  - id: LNX-CMD-001
+    title: Download piped directly into a shell
+    severity: high
+    confidence: high
+    applies_to: [shell, cron, systemd, sudo]
+    regex: '(curl|wget)\b[^|;]*\|\s*(ba|z|da)?sh\b'
+    attack: [T1105, T1059.004]
+    description: Remote content fetched and executed without being written to disk first.
+  - id: LNX-CMD-002
+    title: Reverse shell pattern
+    severity: high
+    confidence: medium
+    applies_to: [shell, cron, systemd, sudo]
+    regex: '(/dev/tcp/\d{1,3}(\.\d{1,3}){3}/\d+|\bnc(at)?\b.*\s-e\s|\bsocat\b.*exec:|bash\s+-i\s+>&|python[23]?\s+-c\s+.*socket)'
+    attack: [T1059.004]
+    description: Command matches a common interactive reverse-shell construction.
+  - id: LNX-CMD-003
+    title: Base64-decoded payload executed
+    severity: high
+    confidence: medium
+    applies_to: [shell, cron, systemd, sudo]
+    regex: 'base64\s+(-d|--decode)[^|]*\|\s*(ba|z)?sh'
+    attack: [T1027, T1059.004]
+    description: Obfuscated content decoded and handed to a shell.
+  - id: LNX-CMD-004
+    title: Shell history tampering
+    severity: medium
+    confidence: high
+    applies_to: [shell, sudo]
+    regex: '(history\s+-c\b|unset\s+HISTFILE|HISTFILE=/dev/null|export\s+HISTSIZE=0|rm\s+(-\w+\s+)*\S*\.bash_history|ln\s+-sf?\s+/dev/null\s+\S*history)'
+    attack: [T1070.003]
+    description: Command clears or disables shell history recording.
+  - id: LNX-CMD-005
+    title: Executable made in a world-writable temp directory
+    severity: medium
+    confidence: medium
+    applies_to: [shell, cron, systemd, sudo]
+    regex: 'chmod\s+(\+x|[0-7]*7[0-7]{2}|u\+x)\s+(/tmp|/var/tmp|/dev/shm)/'
+    attack: [T1059.004]
+    description: A file in a temp directory was made executable.
+  - id: LNX-CMD-006
+    title: SSH authorized_keys modified from the command line
+    severity: medium
+    confidence: medium
+    applies_to: [shell, cron, sudo]
+    regex: '(>>|>|tee\s+(-a\s+)?)\s*\S*\.ssh/authorized_keys'
+    attack: [T1098.004]
+    description: A key was written to authorized_keys, a common persistence method.
+  - id: LNX-CMD-007
+    title: Local account or privilege manipulation command
+    severity: medium
+    confidence: medium
+    applies_to: [shell, sudo]
+    regex: '\b(useradd|adduser|usermod\s+.*-a?G\s*\S*(sudo|wheel|root)|passwd\s+root|visudo|echo\s+.*>>\s*/etc/sudoers)'
+    attack: [T1136.001, T1098]
+    description: Command creates an account or grants administrative rights.
+  - id: LNX-CMD-008
+    title: Credential file access
+    severity: medium
+    confidence: low
+    applies_to: [shell, sudo]
+    regex: '\b(cat|cp|scp|tar|less|more|head|tail)\b.*(/etc/shadow|/etc/gshadow|id_rsa|id_ed25519|\.aws/credentials)'
+    attack: [T1003.008, T1552.004]
+    description: A credential store or private key was read or copied.
+  - id: LNX-CMD-009
+    title: Security tooling disabled
+    severity: high
+    confidence: medium
+    applies_to: [shell, sudo, cron]
+    regex: '(setenforce\s+0|systemctl\s+(stop|disable)\s+(auditd|apparmor|firewalld|ufw|falco)|ufw\s+disable|iptables\s+-F|auditctl\s+-D)'
+    attack: [T1562.001, T1562.004]
+    description: Command disables a security control or audit facility.
+  - id: LNX-CMD-010
+    title: Network reconnaissance tool used
+    severity: low
+    confidence: low
+    applies_to: [shell, sudo]
+    regex: '\b(nmap|masscan|zmap)\s+'
+    attack: [T1046]
+    description: A network scanner was run. Common for administrators too; check context.
