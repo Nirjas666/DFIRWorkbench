@@ -17,5 +17,12 @@ regipy>=6.5.0             # raw registry hives (planned module)
 volatility3>=2.28.2       # memory.volatility (provides vol / vol.exe)
 yara-python>=4.5.4        # malware.yara
 
+# web interface & API
+fastapi>=0.165.0
+uvicorn>=0.55.0
+python-multipart>=0.0.34  # installed with FastAPI forms support; evidence uploads stream raw bodies
+
 # tests
 pytest>=9.2.0
+httpx>=0.29.0             # FastAPI TestClient (API integration tests)
+playwright>=1.65.2        # browser workflow tests; Chromium is installed into .venv/playwright-browsers

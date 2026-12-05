@@ -180,13 +180,13 @@ class Workbench:
             return [serialize.finding(f) for f in analysis.list_findings(s, inv.id, run_id, min_severity)]
 
     def list_records(self, investigation_id: str, run_id: str | None = None, category: str | None = None,
-                     search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+                     search: str | None = None, limit: int = 500, ids: list[str] | None = None) -> list[dict[str, Any]]:
         from .services import analysis
 
         with self._session() as s:
             inv = investigations.get(s, investigation_id)
             return [serialize.artifact_record(r)
-                    for r in analysis.list_records(s, inv.id, run_id, category, search, limit)]
+                    for r in analysis.list_records(s, inv.id, run_id, category, search, limit, ids)]
 
     # --- threat intelligence (Phase 4) ----------------------------------
     def extract_iocs(self, investigation_id: str, actor: str) -> dict[str, Any]:
@@ -321,6 +321,133 @@ class Workbench:
 
         with self._session() as s:
             return iocs.misp_lookup(s, investigation_id, actor, confirm_send)
+
+    # --- timeline & workspace (Phase 5) ---------------------------------
+    def timeline(self, investigation_id: str, **filters) -> dict:
+        from .services import timeline
+
+        with self._session() as s:
+            return timeline.build(s, investigation_id, timeline.TimelineFilter(**filters))
+
+    def timeline_context(self, investigation_id: str, event_id: str, minutes: float = 15) -> dict:
+        from .services import timeline
+
+        with self._session() as s:
+            return timeline.context(s, investigation_id, event_id, minutes)
+
+    def incident_windows(self, investigation_id: str, gap_minutes: float = 30, min_severity: str = "medium") -> list:
+        from .services import timeline
+
+        with self._session() as s:
+            return timeline.incident_windows(s, investigation_id, gap_minutes, min_severity)
+
+    def correlate_entities(self, investigation_id: str, min_sources: int = 2) -> list:
+        from .services import timeline
+
+        with self._session() as s:
+            return timeline.correlate_entities(s, investigation_id, min_sources)
+
+    def export_timeline(self, investigation_id: str, fmt: str, actor: str, **filters) -> Path:
+        from .services import timeline
+
+        filters.setdefault("limit", 100000)
+        with self._session() as s:
+            return timeline.export(s, self.settings, investigation_id, fmt, actor, timeline.TimelineFilter(**filters))
+
+    def set_clock_offset(self, evidence_id: str, offset_seconds: float, reason: str, analyst: str) -> dict:
+        from .services import timeline
+
+        with self._session() as s:
+            return timeline.set_clock_offset(s, evidence_id, offset_seconds, reason, analyst)
+
+    def clear_clock_offset(self, evidence_id: str, analyst: str, reason: str) -> None:
+        from .services import timeline
+
+        with self._session() as s:
+            timeline.clear_clock_offset(s, evidence_id, analyst, reason)
+
+    def add_note(self, investigation_id: str, author: str, text: str, linked_type: str | None = None,
+                 linked_id: str | None = None) -> dict:
+        from .services import workspace
+
+        with self._session() as s:
+            return workspace.add_note(s, investigation_id, author, text, linked_type, linked_id)
+
+    def notes(self, investigation_id: str) -> list:
+        from .services import workspace
+
+        with self._session() as s:
+            return workspace.list_notes(s, investigation_id)
+
+    def workspace(self, investigation_id: str) -> dict:
+        from .services import workspace
+
+        with self._session() as s:
+            return workspace.summary(s, investigation_id)
+
+    # --- users, auth, dashboard, reports (Phase 6) -----------------------
+    def create_user(self, username: str, password: str, role: str, display_name: str = "",
+                    actor: str = "SYSTEM") -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.create_user(s, username, password, role, display_name, actor)
+
+    def update_user(self, username: str, actor: str, **changes) -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.update_user(s, username, actor, **changes)
+
+    def list_users(self) -> list:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.list_users(s)
+
+    def login(self, username: str, password: str, client: str = "") -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.login(s, username, password, client)
+
+    def authenticate(self, token: str) -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            u = auth.authenticate(s, token)
+            return {"id": u.id, "username": u.username, "display_name": u.display_name, "role": u.role}
+
+    def logout(self, token: str) -> None:
+        from .services import auth
+
+        with self._session() as s:
+            auth.logout(s, token)
+
+    def dashboard(self) -> dict:
+        from .services import dashboard
+
+        with self._session() as s:
+            return dashboard.stats(s, self.tools)
+
+    def generate_report(self, investigation_id: str, actor: str, fmt: str = "html",
+                        analyst_text: dict | None = None, verify_now: bool = True) -> Path:
+        from .services import reports
+
+        with self._session() as s:
+            return reports.generate(s, self.settings, self.tools, investigation_id, actor, fmt, analyst_text,
+                                    verify_now)
+
+    def list_reports(self, investigation_id: str) -> list:
+        from .services import reports
+
+        self.get_investigation(investigation_id)
+        return reports.list_reports(self.settings, investigation_id)
+
+    def report_path(self, investigation_id: str, filename: str) -> Path:
+        from .services import reports
+
+        return reports.report_path(self.settings, investigation_id, filename)
 
     # --- migration ------------------------------------------------------
     def import_legacy(self, legacy_root: str | Path, imported_by: str) -> dict[str, Any]:

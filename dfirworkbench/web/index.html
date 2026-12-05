@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DFIRWorkbench</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <header class="topbar" id="topbar" hidden>
+    <a class="brand" href="#/dashboard"><span class="logo">&#9670;</span> DFIRWorkbench</a>
+    <nav id="nav">
+      <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+      <a href="#/investigations" data-nav="investigations">Investigations</a>
+      <a href="#/watchlist" data-nav="watchlist">Threat Intel</a>
+      <a href="#/tools" data-nav="tools">Tools &amp; Rules</a>
+      <a href="#/users" data-nav="users" data-role="admin">Users</a>
+    </nav>
+    <div class="who"><span id="who"></span> <button id="logout" class="btn small ghost">Sign out</button></div>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div id="toasts" role="status"></div>
+</body>
+</html>

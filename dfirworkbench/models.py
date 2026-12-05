@@ -6,7 +6,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, BigInteger
+from sqlalchemy import BigInteger, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, UTCDateTime
@@ -309,3 +309,66 @@ class AttackMapping(Base):
     finding_ids_json: Mapped[str] = mapped_column(Text, default="[]")
     rationale: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class ClockAdjustment(Base):
+    """Analyst-documented clock offset for one evidence source (e.g. host clock 300 s fast).
+
+    The timeline shows timestamp_utc (as recorded) and timestamp_utc_adjusted = recorded - offset.
+    Original records are never modified.
+    """
+
+    __tablename__ = "clock_adjustments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("evidence.id", ondelete="RESTRICT"), unique=True)
+    offset_seconds: Mapped[float] = mapped_column(Float)   # positive = source clock was AHEAD of true time
+    reason: Mapped[str] = mapped_column(Text)
+    analyst: Mapped[str] = mapped_column(String(120))
+    set_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class InvestigationNote(Base):
+    __tablename__ = "investigation_notes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id", ondelete="RESTRICT"), index=True)
+    author: Mapped[str] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(Text)
+    linked_type: Mapped[str | None] = mapped_column(String(16), nullable=True)   # event / finding / evidence
+    linked_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Role(str, enum.Enum):
+    VIEWER = "viewer"      # read-only
+    ANALYST = "analyst"    # + acquire/verify evidence, run analyses, notes, exports, reports
+    LEAD = "lead"          # + create/close investigations, custody transfers, ATT&CK review, intel management
+    ADMIN = "admin"        # + user management
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class ApiSession(Base):
+    """Bearer session. Only the SHA-256 of the token is stored; the token itself is shown once at login."""
+
+    __tablename__ = "api_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    revoked: Mapped[bool] = mapped_column(default=False)
+    client: Mapped[str] = mapped_column(String(120), default="")

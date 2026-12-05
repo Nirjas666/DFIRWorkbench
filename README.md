@@ -83,6 +83,54 @@ py -3.12 -m venv .venv
 - **MISP** (optional): set `DFIR_MISP_URL` and `DFIR_MISP_KEY`. `misp pull` downloads attributes into the
   watchlist. `misp lookup` sends this investigation's non-internal IOC values only, and only with `--yes-send-to-misp`.
 
+### Phase 5: unified timeline
+
+```powershell
+.\.venv\Scripts\python.exe -m dfirworkbench timeline show <investigation-id> --start 2026-11-27T10:00:00Z --highlighted
+.\.venv\Scripts\python.exe -m dfirworkbench timeline context <investigation-id> rec:<record-id> --minutes 10
+.\.venv\Scripts\python.exe -m dfirworkbench timeline windows <investigation-id>      # clusters of suspicious activity
+.\.venv\Scripts\python.exe -m dfirworkbench timeline correlate <investigation-id>    # entities/IOCs across sources
+.\.venv\Scripts\python.exe -m dfirworkbench timeline export <investigation-id> --format csv --by "Your Name"
+.\.venv\Scripts\python.exe -m dfirworkbench clock set <evidence-id> --offset-seconds 300 --reason "measured vs NTP" --by "Lead"
+.\.venv\Scripts\python.exe -m dfirworkbench note add <investigation-id> --text "..." --link-type event --link-id rec:<id> --by "Lead"
+.\.venv\Scripts\python.exe -m dfirworkbench workspace <investigation-id>
+```
+
+The timeline is computed from the stored records every time, so it always matches the evidence.
+Each event has a stable ID, its UTC time, the original source text, the source timezone and a time
+confidence (`high` = offset in the source, `medium` = zone supplied by the analyst), plus the evidence
+and source reference. Events from sources without a timezone are **listed separately as undated, with
+the exact re-run command to fix them, and never placed on the UTC axis by guesswork**. Clock offsets are
+documented per evidence with a reason; the recorded time is always shown next to the adjusted one.
+Exports (CSV/JSON) include undated events, use fixed-precision timestamps, get a `.sha256` sidecar
+and are written to the audit log.
+
+### Phase 6: web interface and REST API
+
+```powershell
+# 1. create the first administrator (there are no default accounts; the password is prompted)
+.\.venv\Scripts\python.exe -m dfirworkbench user create admin --role admin
+# 2. start the platform (local only by default) and open http://127.0.0.1:8000
+.\.venv\Scripts\python.exe -m dfirworkbench serve
+# interactive API documentation: http://127.0.0.1:8000/api/docs
+```
+
+- **Interface** (plain HTML/CSS/JavaScript, no build step, no external CDNs): live dashboard,
+  investigations, evidence acquisition and chain of custody, forensic analysis (Windows, Linux, memory,
+  disk, network, malware), findings with their supporting records, IOC intelligence and watchlist,
+  timeline explorer with context windows and incident clusters, ATT&CK matrix with analyst review,
+  report generation, notes and the audit trail. Every number and button is backed by the API.
+- **Roles**: `viewer` (read) < `analyst` (acquire, analyse, export, report) < `lead` (case management,
+  custody transfer, ATT&CK confirmation, threat-intel management) < `admin` (users).
+- **Security**: scrypt password hashing, hashed bearer sessions with expiry and logout, login lockout
+  after 5 failures, role checks on every endpoint, the acting user always taken from the session,
+  strict request validation, 1 MiB JSON limit, evidence uploads streamed with a size limit
+  (`DFIR_MAX_UPLOAD_BYTES`, default 2 GiB) into a private staging folder, optional server-side
+  import folder (`DFIR_IMPORT_DIR`) with traversal protection, CSP `'self'` and other security headers,
+  no stack traces in responses, every action in the hash-chained audit log.
+- **Reports**: 16-section HTML (print to PDF from the browser), JSON or findings CSV. Conclusions and
+  recommendations are written by the analyst; the platform adds only a factual summary.
+
 Data is stored in `workbench_data/` (git-ignored) or in `--data-dir` / `$DFIR_DATA_DIR`. On Windows
 without long-path support, keep the data directory short (e.g. `C:\DFIR\data`).
 

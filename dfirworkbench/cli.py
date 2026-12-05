@@ -216,6 +216,77 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--by", required=True)
     x.add_argument("--yes-send-to-misp", action="store_true", help="Required: confirms sending indicator values")
 
+    tl = sub.add_parser("timeline", help="Unified forensic timeline").add_subparsers(dest="action", required=True)
+
+    def _filters(p):
+        p.add_argument("investigation_id")
+        p.add_argument("--start", help="ISO-8601 WITH offset, e.g. 2026-11-27T10:00:00Z")
+        p.add_argument("--end", help="ISO-8601 WITH offset")
+        p.add_argument("--category", action="append", dest="categories")
+        p.add_argument("--evidence", action="append", dest="evidence_ids")
+        p.add_argument("--type", action="append", dest="artifact_prefixes", help="artifact type prefix, e.g. linux.auth")
+        p.add_argument("--search")
+        p.add_argument("--entity")
+        p.add_argument("--highlighted", action="store_true", dest="highlighted_only")
+        p.add_argument("--min-severity", choices=["info", "low", "medium", "high", "critical"])
+        p.add_argument("--include-custody", action="store_true")
+
+    x = tl.add_parser("show")
+    _filters(x)
+    x.add_argument("--limit", type=int, default=200)
+    x.add_argument("--offset", type=int, default=0)
+    x = tl.add_parser("export")
+    _filters(x)
+    x.add_argument("--format", choices=["csv", "json"], default="csv")
+    x.add_argument("--by", required=True)
+    x = tl.add_parser("context", help="Events within +/- N minutes of an event, across all evidence")
+    x.add_argument("investigation_id")
+    x.add_argument("event_id")
+    x.add_argument("--minutes", type=float, default=15)
+    x = tl.add_parser("windows", help="Clusters of suspicious activity")
+    x.add_argument("investigation_id")
+    x.add_argument("--gap-minutes", type=float, default=30)
+    x.add_argument("--min-severity", default="medium", choices=["info", "low", "medium", "high", "critical"])
+    x = tl.add_parser("correlate", help="Entities and IOCs seen across several evidence sources")
+    x.add_argument("investigation_id")
+    x.add_argument("--min-sources", type=int, default=2)
+
+    ck = sub.add_parser("clock", help="Document a source clock offset (skew)").add_subparsers(dest="action", required=True)
+    x = ck.add_parser("set")
+    x.add_argument("evidence_id")
+    x.add_argument("--offset-seconds", type=float, required=True,
+                   help="positive if the source clock was AHEAD of true time")
+    x.add_argument("--reason", required=True)
+    x.add_argument("--by", required=True)
+    x = ck.add_parser("clear")
+    x.add_argument("evidence_id")
+    x.add_argument("--reason", required=True)
+    x.add_argument("--by", required=True)
+
+    nt = sub.add_parser("note", help="Investigation notes").add_subparsers(dest="action", required=True)
+    x = nt.add_parser("add")
+    x.add_argument("investigation_id")
+    x.add_argument("--text", required=True)
+    x.add_argument("--by", required=True)
+    x.add_argument("--link-type", choices=["event", "finding", "evidence"])
+    x.add_argument("--link-id")
+    x = nt.add_parser("list")
+    x.add_argument("investigation_id")
+
+    ws = sub.add_parser("workspace", help="Consolidated investigation view")
+    ws.add_argument("investigation_id")
+
+    us = sub.add_parser("user", help="Manage web/API user accounts").add_subparsers(dest="action", required=True)
+    x = us.add_parser("create", help="Create a user (password is prompted, or read from $DFIR_NEW_PASSWORD)")
+    x.add_argument("username")
+    x.add_argument("--role", required=True, choices=["viewer", "analyst", "lead", "admin"])
+    x.add_argument("--display-name", default="")
+    us.add_parser("list")
+
+    sv = sub.add_parser("serve", help="Run the web interface and API")
+    sv.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1 (local only)")
+    sv.add_argument("--port", type=int, default=8000)
+
     li = sub.add_parser("import-legacy", help="Import cases from the original JSON store (read-only)")
     li.add_argument("--legacy-root", default=str(PROJECT_ROOT), help="Folder containing data/cases")
     li.add_argument("--by", required=True)
@@ -238,6 +309,18 @@ def run(args: argparse.Namespace) -> int:
         report = validate(args.rules_dir, not args.no_builtin)
         _print(report)
         return 0 if not report["invalid"] else EXIT_ERROR
+
+    if args.command == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        if args.host not in ("127.0.0.1", "localhost", "::1"):
+            print(f"WARNING: listening on {args.host}; use TLS (reverse proxy) and strong passwords when exposing "
+                  "the API beyond this machine.", file=sys.stderr)
+        uvicorn.run(create_app(Settings.from_env(args.data_dir)), host=args.host, port=args.port,
+                    log_level="info", server_header=False)
+        return 0
 
     wb = Workbench(Settings.from_env(args.data_dir))
     try:
@@ -353,6 +436,49 @@ def run(args: argparse.Namespace) -> int:
                 _print(wb.misp_pull(args.by, args.days, args.tag, args.types, args.limit))
             else:
                 _print(wb.misp_lookup(args.investigation_id, args.by, args.yes_send_to_misp))
+        elif args.command == "timeline":
+            if args.action in ("show", "export"):
+                filters = {k: getattr(args, k) for k in ("categories", "evidence_ids", "artifact_prefixes", "search",
+                                                         "entity", "highlighted_only", "min_severity",
+                                                         "include_custody")}
+                filters["start"] = parse_iso_utc(args.start) if args.start else None
+                filters["end"] = parse_iso_utc(args.end) if args.end else None
+                if args.action == "show":
+                    _print(wb.timeline(args.investigation_id, limit=args.limit, offset=args.offset, **filters))
+                else:
+                    _print({"export": str(wb.export_timeline(args.investigation_id, args.format, args.by, **filters))})
+            elif args.action == "context":
+                _print(wb.timeline_context(args.investigation_id, args.event_id, args.minutes))
+            elif args.action == "windows":
+                _print(wb.incident_windows(args.investigation_id, args.gap_minutes, args.min_severity))
+            else:
+                _print(wb.correlate_entities(args.investigation_id, args.min_sources))
+        elif args.command == "clock":
+            if args.action == "set":
+                _print(wb.set_clock_offset(args.evidence_id, args.offset_seconds, args.reason, args.by))
+            else:
+                wb.clear_clock_offset(args.evidence_id, args.by, args.reason)
+                _print({"evidence_id": args.evidence_id, "offset_seconds": None})
+        elif args.command == "note":
+            if args.action == "add":
+                _print(wb.add_note(args.investigation_id, args.by, args.text, args.link_type, args.link_id))
+            else:
+                _print(wb.notes(args.investigation_id))
+        elif args.command == "workspace":
+            _print(wb.workspace(args.investigation_id))
+        elif args.command == "user":
+            if args.action == "create":
+                import getpass
+                import os
+
+                password = os.environ.get("DFIR_NEW_PASSWORD")
+                if not password:
+                    password = getpass.getpass(f"Password for {args.username} (min 12 chars): ")
+                    if getpass.getpass("Repeat password: ") != password:
+                        raise WorkbenchError("Passwords do not match")
+                _print(wb.create_user(args.username, password, args.role, args.display_name, actor="CLI"))
+            else:
+                _print(wb.list_users())
         elif args.command == "import-legacy":
             _print(wb.import_legacy(args.legacy_root, args.by))
         return 0
