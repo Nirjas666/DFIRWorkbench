@@ -174,8 +174,10 @@ def list_findings(session: Session, investigation_id: str, run_id: str | None = 
 
 
 def list_records(session: Session, investigation_id: str, run_id: str | None = None, category: str | None = None,
-                 search: str | None = None, limit: int = 500) -> list[ArtifactRecord]:
+                 search: str | None = None, limit: int = 500, ids: list[str] | None = None) -> list[ArtifactRecord]:
     stmt = select(ArtifactRecord).where(ArtifactRecord.investigation_id == investigation_id)
+    if ids:
+        stmt = stmt.where(ArtifactRecord.id.in_([validate_uuid(i, "record id") for i in ids[:500]]))
     if run_id:
         stmt = stmt.where(ArtifactRecord.run_id == run_id)
     if category:

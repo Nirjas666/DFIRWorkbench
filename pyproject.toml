@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dfirworkbench"
-version = "0.4.0"
+version = "0.6.0"
 description = "Digital forensics and incident response engineering platform"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,11 +14,14 @@ dependencies = [
     "pyyaml>=6.0.4",
     "tzdata>=2026.6; sys_platform == 'win32'",
     "colorama>=0.4.6",
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+    "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]
 forensics = ["python-evtx>=0.8.1", "regipy>=6.5.0", "volatility3>=2.28.2", "yara-python>=4.5.4"]
-dev = ["pytest>=9.2.0"]
+dev = ["pytest>=9.2.0", "httpx>=0.29.0", "playwright>=1.65.2"]
 
 [project.scripts]
 dfirworkbench = "dfirworkbench.cli:main"
@@ -27,7 +30,9 @@ dfirworkbench = "dfirworkbench.cli:main"
 include = ["dfirworkbench*"]
 
 [tool.setuptools.package-data]
-dfirworkbench = ["rules/*.yml", "rules/yara/*.yar", "rules/sigma/*.yml", "intel/attack_catalog.json"]
+dfirworkbench = ["rules/*.yml", "rules/yara/*.yar", "rules/sigma/*.yml", "intel/attack_catalog.json",
+                 "web/index.html", "web/static/css/*.css", "web/static/js/*.js", "web/static/js/views/*.js",
+                 "web/static/js/views/ws/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

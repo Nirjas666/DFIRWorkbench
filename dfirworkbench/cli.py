@@ -276,6 +276,17 @@ def build_parser() -> argparse.ArgumentParser:
     ws = sub.add_parser("workspace", help="Consolidated investigation view")
     ws.add_argument("investigation_id")
 
+    us = sub.add_parser("user", help="Manage web/API user accounts").add_subparsers(dest="action", required=True)
+    x = us.add_parser("create", help="Create a user (password is prompted, or read from $DFIR_NEW_PASSWORD)")
+    x.add_argument("username")
+    x.add_argument("--role", required=True, choices=["viewer", "analyst", "lead", "admin"])
+    x.add_argument("--display-name", default="")
+    us.add_parser("list")
+
+    sv = sub.add_parser("serve", help="Run the web interface and API")
+    sv.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1 (local only)")
+    sv.add_argument("--port", type=int, default=8000)
+
     li = sub.add_parser("import-legacy", help="Import cases from the original JSON store (read-only)")
     li.add_argument("--legacy-root", default=str(PROJECT_ROOT), help="Folder containing data/cases")
     li.add_argument("--by", required=True)
@@ -298,6 +309,18 @@ def run(args: argparse.Namespace) -> int:
         report = validate(args.rules_dir, not args.no_builtin)
         _print(report)
         return 0 if not report["invalid"] else EXIT_ERROR
+
+    if args.command == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        if args.host not in ("127.0.0.1", "localhost", "::1"):
+            print(f"WARNING: listening on {args.host}; use TLS (reverse proxy) and strong passwords when exposing "
+                  "the API beyond this machine.", file=sys.stderr)
+        uvicorn.run(create_app(Settings.from_env(args.data_dir)), host=args.host, port=args.port,
+                    log_level="info", server_header=False)
+        return 0
 
     wb = Workbench(Settings.from_env(args.data_dir))
     try:
@@ -443,6 +466,19 @@ def run(args: argparse.Namespace) -> int:
                 _print(wb.notes(args.investigation_id))
         elif args.command == "workspace":
             _print(wb.workspace(args.investigation_id))
+        elif args.command == "user":
+            if args.action == "create":
+                import getpass
+                import os
+
+                password = os.environ.get("DFIR_NEW_PASSWORD")
+                if not password:
+                    password = getpass.getpass(f"Password for {args.username} (min 12 chars): ")
+                    if getpass.getpass("Repeat password: ") != password:
+                        raise WorkbenchError("Passwords do not match")
+                _print(wb.create_user(args.username, password, args.role, args.display_name, actor="CLI"))
+            else:
+                _print(wb.list_users())
         elif args.command == "import-legacy":
             _print(wb.import_legacy(args.legacy_root, args.by))
         return 0

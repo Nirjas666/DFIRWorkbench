@@ -180,13 +180,13 @@ class Workbench:
             return [serialize.finding(f) for f in analysis.list_findings(s, inv.id, run_id, min_severity)]
 
     def list_records(self, investigation_id: str, run_id: str | None = None, category: str | None = None,
-                     search: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+                     search: str | None = None, limit: int = 500, ids: list[str] | None = None) -> list[dict[str, Any]]:
         from .services import analysis
 
         with self._session() as s:
             inv = investigations.get(s, investigation_id)
             return [serialize.artifact_record(r)
-                    for r in analysis.list_records(s, inv.id, run_id, category, search, limit)]
+                    for r in analysis.list_records(s, inv.id, run_id, category, search, limit, ids)]
 
     # --- threat intelligence (Phase 4) ----------------------------------
     def extract_iocs(self, investigation_id: str, actor: str) -> dict[str, Any]:
@@ -384,6 +384,70 @@ class Workbench:
 
         with self._session() as s:
             return workspace.summary(s, investigation_id)
+
+    # --- users, auth, dashboard, reports (Phase 6) -----------------------
+    def create_user(self, username: str, password: str, role: str, display_name: str = "",
+                    actor: str = "SYSTEM") -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.create_user(s, username, password, role, display_name, actor)
+
+    def update_user(self, username: str, actor: str, **changes) -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.update_user(s, username, actor, **changes)
+
+    def list_users(self) -> list:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.list_users(s)
+
+    def login(self, username: str, password: str, client: str = "") -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            return auth.login(s, username, password, client)
+
+    def authenticate(self, token: str) -> dict:
+        from .services import auth
+
+        with self._session() as s:
+            u = auth.authenticate(s, token)
+            return {"id": u.id, "username": u.username, "display_name": u.display_name, "role": u.role}
+
+    def logout(self, token: str) -> None:
+        from .services import auth
+
+        with self._session() as s:
+            auth.logout(s, token)
+
+    def dashboard(self) -> dict:
+        from .services import dashboard
+
+        with self._session() as s:
+            return dashboard.stats(s, self.tools)
+
+    def generate_report(self, investigation_id: str, actor: str, fmt: str = "html",
+                        analyst_text: dict | None = None, verify_now: bool = True) -> Path:
+        from .services import reports
+
+        with self._session() as s:
+            return reports.generate(s, self.settings, self.tools, investigation_id, actor, fmt, analyst_text,
+                                    verify_now)
+
+    def list_reports(self, investigation_id: str) -> list:
+        from .services import reports
+
+        self.get_investigation(investigation_id)
+        return reports.list_reports(self.settings, investigation_id)
+
+    def report_path(self, investigation_id: str, filename: str) -> Path:
+        from .services import reports
+
+        return reports.report_path(self.settings, investigation_id, filename)
 
     # --- migration ------------------------------------------------------
     def import_legacy(self, legacy_root: str | Path, imported_by: str) -> dict[str, Any]:

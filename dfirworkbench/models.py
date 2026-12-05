@@ -338,3 +338,37 @@ class InvestigationNote(Base):
     linked_type: Mapped[str | None] = mapped_column(String(16), nullable=True)   # event / finding / evidence
     linked_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Role(str, enum.Enum):
+    VIEWER = "viewer"      # read-only
+    ANALYST = "analyst"    # + acquire/verify evidence, run analyses, notes, exports, reports
+    LEAD = "lead"          # + create/close investigations, custody transfers, ATT&CK review, intel management
+    ADMIN = "admin"        # + user management
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class ApiSession(Base):
+    """Bearer session. Only the SHA-256 of the token is stored; the token itself is shown once at login."""
+
+    __tablename__ = "api_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_sha256: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    revoked: Mapped[bool] = mapped_column(default=False)
+    client: Mapped[str] = mapped_column(String(120), default="")

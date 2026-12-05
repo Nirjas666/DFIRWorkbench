@@ -105,6 +105,32 @@ documented per evidence with a reason; the recorded time is always shown next to
 Exports (CSV/JSON) include undated events, use fixed-precision timestamps, get a `.sha256` sidecar
 and are written to the audit log.
 
+### Phase 6: web interface and REST API
+
+```powershell
+# 1. create the first administrator (there are no default accounts; the password is prompted)
+.\.venv\Scripts\python.exe -m dfirworkbench user create admin --role admin
+# 2. start the platform (local only by default) and open http://127.0.0.1:8000
+.\.venv\Scripts\python.exe -m dfirworkbench serve
+# interactive API documentation: http://127.0.0.1:8000/api/docs
+```
+
+- **Interface** (plain HTML/CSS/JavaScript, no build step, no external CDNs): live dashboard,
+  investigations, evidence acquisition and chain of custody, forensic analysis (Windows, Linux, memory,
+  disk, network, malware), findings with their supporting records, IOC intelligence and watchlist,
+  timeline explorer with context windows and incident clusters, ATT&CK matrix with analyst review,
+  report generation, notes and the audit trail. Every number and button is backed by the API.
+- **Roles**: `viewer` (read) < `analyst` (acquire, analyse, export, report) < `lead` (case management,
+  custody transfer, ATT&CK confirmation, threat-intel management) < `admin` (users).
+- **Security**: scrypt password hashing, hashed bearer sessions with expiry and logout, login lockout
+  after 5 failures, role checks on every endpoint, the acting user always taken from the session,
+  strict request validation, 1 MiB JSON limit, evidence uploads streamed with a size limit
+  (`DFIR_MAX_UPLOAD_BYTES`, default 2 GiB) into a private staging folder, optional server-side
+  import folder (`DFIR_IMPORT_DIR`) with traversal protection, CSP `'self'` and other security headers,
+  no stack traces in responses, every action in the hash-chained audit log.
+- **Reports**: 16-section HTML (print to PDF from the browser), JSON or findings CSV. Conclusions and
+  recommendations are written by the analyst; the platform adds only a factual summary.
+
 Data is stored in `workbench_data/` (git-ignored) or in `--data-dir` / `$DFIR_DATA_DIR`. On Windows
 without long-path support, keep the data directory short (e.g. `C:\DFIR\data`).
 
