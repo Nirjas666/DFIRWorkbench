@@ -60,6 +60,8 @@ def stats(session: Session, tools: ToolRegistry) -> dict:
         "recent_activity": [{"seq": a.seq, "timestamp": iso(a.timestamp), "actor": a.actor, "action": a.action,
                              "investigation": titles.get(a.investigation_id or "", "")} for a in recent],
         "tools": {"installed": sum(t.installed for t in tool_status), "total": len(tool_status),
-                  "items": [{"name": t.name, "installed": t.installed, "version": t.version} for t in tool_status],
+                  "available": sum(t.available for t in tool_status),
+                  "items": [{"name": t.name, "installed": t.installed, "version": t.version,
+                             "available": t.available, "available_via": t.available_via} for t in tool_status],
                   "python_libraries": tools.python_libraries()},
     }
