@@ -267,7 +267,9 @@ def _scan_findings(result, rules, syn_targets, name) -> None:
                     f"{len(hosts)} hosts contacted on port {port}.", [rec.key], attack_candidates=["T1046", "T1018"]))
 
 
-def _beaconing(result, rules, syn_targets, name) -> None:
+def _beaconing(result, rules, syn_targets, name, ref_of=None) -> None:
+    """syn_targets: src -> [(epoch, dst, dport, index)]; ref_of(index) builds the source reference."""
+    ref_of = ref_of or (lambda i: f"{name}:packet#{i}")
     cfg = rules.get("beaconing", {})
     starts: dict[tuple[str, str, int], list[tuple[float, int]]] = defaultdict(list)
     for src, syns in syn_targets.items():
@@ -284,11 +286,11 @@ def _beaconing(result, rules, syn_targets, name) -> None:
         jitter = statistics.pstdev(gaps) / mean if mean else 1.0
         if jitter <= cfg.get("max_jitter_ratio", 0.15):
             rec = result.add_record(RecordData(
-                "network", "network.beacon", f"{name}:packet#{items[0][1]}",
+                "network", "network.beacon", ref_of(items[0][1]),
                 f"{src} -> {dst}:{dport} {len(items)} connections every {mean:.1f}s (jitter {jitter:.2f})",
                 _stamp(items[0][0]), dst,
                 {"src": src, "dst": dst, "dport": dport, "connections": len(items), "mean_interval": mean,
-                 "jitter_ratio": jitter, "packets": [i for _, i in items[:100]]}))
+                 "jitter_ratio": jitter, "refs": [ref_of(i) for _, i in items[:100]]}))
             result.add_finding(FindingData(
                 "NET-BEACON-001", f"Periodic connections from {src} to {dst}:{dport}", "medium", "medium",
                 FindingBasis.INFERRED,
