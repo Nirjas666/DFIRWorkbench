@@ -3,16 +3,37 @@ import { el, mount, table, status, fmtTime, act, field, select, toast, empty } f
 
 const ENGINES = [
   ["windows", "Windows forensics"], ["linux", "Linux forensics"], ["memory", "Memory forensics"],
-  ["disk", "Disk forensics"], ["network", "Network forensics"], ["malware", "Malware triage"],
+  ["disk", "Disk forensics"], ["network", "Network forensics and NSM (Zeek, Suricata)"], ["malware", "Malware triage"],
+  ["timeline", "Super-timeline import (Plaso)"],
 ];
 const OPTION_HINTS = {
   linux: [["source_tz", "Timezone of zone-less logs, e.g. UTC or Asia/Kolkata"], ["year", "Year for syslog lines without one"]],
   "windows.events_xml": [["include_all_events", "true to store every event, not only security-relevant ones"]],
   "memory.volatility": [["os", "windows or linux"], ["plugins", "comma-separated allow-listed plugins"], ["timeout", "seconds per plugin"]],
   "network.pcap": [["max_records", "cap on stored records (default 50000)"]],
+  "network.zeek": [["max_records", "cap on stored records (default 100000)"]],
+  "network.suricata": [["max_records", "cap on stored records (default 100000)"]],
+  "timeline.plaso": [["max_records", "cap on imported events (default 200000)"], ["format", "json_line, dynamic or l2tcsv (auto-detected)"]],
   malware: [["max_records", "cap on string records"], ["timeout", "YARA scan timeout (s)"]],
   disk: [["max_records", "cap on file-system records"], ["timeout", "seconds per tool"]],
 };
+
+// Suggest a module from the file name; the analyst can always choose another one.
+const NAME_HINTS = [
+  [/eve.*\.json$/i, "network.suricata"], [/zeek|bro|(^|[_.-])(conn|dns|http|ssl|files|notice)\.log$/i, "network.zeek"],
+  [/\.pcap(ng)?$/i, "network.pcap"], [/plaso|\.jsonl$|l2t.*\.csv$|super.?timeline/i, "timeline.plaso"],
+  [/ntuser\.dat|usrclass\.dat|(^|[_\/])(system|software|sam|security)$/i, "windows.registry_hive"],
+  [/\.reg$/i, "windows.reg_export"], [/\.evtx$/i, "windows.evtx"], [/\.xml$/i, "windows.events_xml"],
+  [/auth\.log|secure$/i, "linux.auth"], [/history$/i, "linux.shell_history"], [/cron/i, "linux.cron"],
+  [/\.(service|timer)$/i, "linux.systemd"], [/dpkg|apt.*\.log/i, "linux.packages"],
+  [/\.(raw|mem|vmem|lime|dmp)$/i, "memory.volatility"], [/\.(e01|dd|img|vhdx?)$/i, "disk.tsk"],
+  [/body(file)?/i, "disk.bodyfile"], [/\.(exe|dll|sys|scr|bin|elf|docm|xlsm|zip|pdf)$/i, "malware.triage"],
+];
+
+function suggestModule(ev, available) {
+  const hit = NAME_HINTS.find(([re, mod]) => re.test(ev.original_filename) && available.includes(mod));
+  return hit ? hit[1] : null;
+}
 
 function hintsFor(module) {
   return OPTION_HINTS[module] || OPTION_HINTS[module.split(".")[0]] || [];
@@ -89,6 +110,8 @@ export async function analysisTab(root, inv) {
     const sorted = modules.slice().sort((a, b) => (b.evidence_types.includes(ev.evidence_type) - a.evidence_types.includes(ev.evidence_type)) || a.module.localeCompare(b.module));
     mount(modSel, sorted.map((m) => el("option", { value: m.module },
       `${m.module}${m.evidence_types.includes(ev.evidence_type) ? "" : " (type mismatch)"}`)));
+    const suggestion = suggestModule(ev, sorted.map((m) => m.module));
+    if (suggestion) modSel.value = suggestion;
     fillOptions();
   }
   function fillOptions() {
