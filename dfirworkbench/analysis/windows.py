@@ -7,8 +7,10 @@ Modules
 - windows.reg_export  : .reg text exports (regedit / `reg export`): autostarts, services, IFEO,
                          Winlogon, UserAssist, BAM, USBSTOR, RunMRU.
 
-Raw registry hives, Prefetch, Amcache, Shimcache, LNK, Jump Lists, SRUM and browser
-databases are NOT parsed yet; see docs for the planned libraries.
+- windows.registry_hive : raw hives (NTUSER.DAT, SYSTEM, SOFTWARE) via regipy, same artifacts plus key
+                         last-write times.
+
+Prefetch, Amcache, Shimcache, LNK, Jump Lists, SRUM and browser databases are NOT parsed yet.
 """
 
 from __future__ import annotations
@@ -517,6 +519,87 @@ def _rot13(s: str) -> str:
     return codecs.decode(s, "rot13")
 
 
+def _registry_value(result: EngineResult, analyzer: "_EventAnalyzer", bad_paths: list[str], counts: dict[str, int],
+                    key: str, vname: str, value: Any, ref: str, key_stamp: Stamp = NO_STAMP) -> None:
+    """Classify one registry value (shared by .reg exports and raw hives).
+
+    key_stamp is the key's last-write time (raw hives only). It dates the KEY, not the value,
+    so it is used only for single-purpose keys and labelled as such in the record attributes.
+    """
+    lkey = key.lower()
+    sval = value if isinstance(value, str) else ""
+    kw = {"key_last_write": key_stamp.original} if key_stamp.utc else {}
+    if _AUTORUN.search(key) and vname.lower() not in ("(default)",):
+        counts["autorun"] += 1
+        rec = result.add_record(RecordData("persistence", "windows.registry.autorun", ref,
+                                           f"Autostart {key}\\{vname} = {sval[:300]}", key_stamp, vname,
+                                           attributes={"key": key, "value": vname, "data": sval, **kw}))
+        if any(p in sval.lower() for p in bad_paths):
+            result.add_finding(FindingData(
+                "WIN-REG-001", f"Autostart entry runs from a user-writable location: {vname}", "high", "medium",
+                FindingBasis.OBSERVED, f"{key}\\{vname} = {sval[:300]}", [rec.key], attack_candidates=["T1547.001"]))
+        analyzer.patterns(rec, sval, "registry")
+    elif lkey.endswith("\\winlogon") and vname.lower() in ("shell", "userinit"):
+        counts["winlogon"] += 1
+        rec = result.add_record(RecordData("persistence", "windows.registry.winlogon", ref,
+                                           f"Winlogon {vname} = {sval}", NO_STAMP, vname,
+                                           attributes={"key": key, "data": sval, **kw}))
+        expected = "explorer.exe" if vname.lower() == "shell" else "userinit.exe"
+        entries = [e.strip().lower() for e in sval.split(",") if e.strip()]
+        if any(not e.endswith(expected) for e in entries):
+            result.add_finding(FindingData(
+                "WIN-REG-002", f"Winlogon {vname} value modified", "high", "high", FindingBasis.OBSERVED,
+                f"Expected only {expected}; found: {sval}", [rec.key], attack_candidates=["T1547.004"]))
+    elif "\\image file execution options\\" in lkey and vname.lower() == "debugger":
+        counts["ifeo"] += 1
+        target = key.split("\\")[-1]
+        rec = result.add_record(RecordData("persistence", "windows.registry.ifeo_debugger", ref,
+                                           f"IFEO debugger for {target}: {sval}", key_stamp, target,
+                                           attributes={"data": sval, **kw}))
+        result.add_finding(FindingData(
+            "WIN-REG-003", f"Image File Execution Options debugger set for {target}", "high", "high",
+            FindingBasis.OBSERVED, f"Launching {target} actually runs: {sval}", [rec.key],
+            attack_candidates=["T1546.012"]))
+    elif re.search(r"\\services\\[^\\]+$", lkey) and vname.lower() == "imagepath":
+        counts["service"] += 1
+        svc = key.split("\\")[-1]
+        rec = result.add_record(RecordData("persistence", "windows.registry.service", ref,
+                                           f"Service {svc} ImagePath = {sval[:300]}", key_stamp, svc,
+                                           attributes={"data": sval, **kw}))
+        if any(p in sval.lower() for p in bad_paths):
+            result.add_finding(FindingData(
+                "WIN-REG-004", f"Service {svc} binary in a user-writable location", "high", "medium",
+                FindingBasis.OBSERVED, f"ImagePath {sval}", [rec.key], attack_candidates=["T1543.003"]))
+        analyzer.patterns(rec, sval, "service")
+    elif "\\userassist\\" in lkey and lkey.endswith("\\count") and isinstance(value, bytes):
+        counts["userassist"] += 1
+        program = _rot13(vname)
+        run_count = struct.unpack_from("<I", value, 4)[0] if len(value) >= 8 else None
+        stamp = filetime_to_stamp(struct.unpack_from("<Q", value, 60)[0]) if len(value) >= 68 else NO_STAMP
+        result.add_record(RecordData("execution", "windows.registry.userassist", ref,
+                                     f"UserAssist: {program} run {run_count} time(s)", stamp, program,
+                                     attributes={"program": program, "run_count": run_count}))
+    elif "\\bam\\state\\usersettings\\" in lkey and isinstance(value, bytes) and len(value) >= 8:
+        counts["bam"] += 1
+        stamp = filetime_to_stamp(struct.unpack_from("<Q", value, 0)[0])
+        result.add_record(RecordData("execution", "windows.registry.bam", ref,
+                                     f"BAM last execution of {vname} (user SID {key.split(chr(92))[-1]})",
+                                     stamp, vname, attributes={"path": vname, "sid": key.split("\\")[-1]}))
+    elif re.search(r"\\enum\\usbstor\\[^\\]+\\[^\\]+$", lkey) and vname.lower() == "friendlyname":
+        counts["usb"] += 1
+        parts = key.split("\\")
+        result.add_record(RecordData("device", "windows.registry.usbstor", ref,
+                                     f"USB storage device {sval} (serial {parts[-1]})", key_stamp, parts[-1],
+                                     attributes={"device_class": parts[-2], "serial": parts[-1],
+                                                 "friendly_name": sval, **kw}))
+    elif lkey.endswith("\\explorer\\runmru") and vname.lower() != "mrulist":
+        counts["runmru"] += 1
+        cmd = sval.rsplit("\\1", 1)[0]
+        rec = result.add_record(RecordData("execution", "windows.registry.runmru", ref,
+                                           f"Run dialog command: {cmd}", NO_STAMP, cmd, attributes={"command": cmd}))
+        analyzer.patterns(rec, cmd, "cmdline")
+
+
 @register("windows.reg_export", "windows", ".reg exports: Run keys, services, IFEO, Winlogon, UserAssist, BAM, USBSTOR, RunMRU",
           ("registry_hive", "file"))
 def analyze_reg_export(ctx: AnalysisContext) -> EngineResult:
@@ -526,88 +609,100 @@ def analyze_reg_export(ctx: AnalysisContext) -> EngineResult:
     head = text.lstrip()[:60]
     if not (head.startswith("Windows Registry Editor") or head.startswith("REGEDIT4")):
         if text[:4] == "regf":
-            result.limit("This is a raw registry hive (regf). Raw hive parsing needs regipy, which is not "
-                         "installed; export the key with `reg export` or regedit and analyse the .reg file.")
+            result.limit("This is a raw registry hive (regf); analyse it with the windows.registry_hive module.")
         else:
             result.limit("File is not a .reg export (missing 'Windows Registry Editor' header).")
         return result
     name = ctx.original_filename
-    bad_paths = rules.get("suspicious_paths", [])
     analyzer = _EventAnalyzer(ctx, result, name)  # reuse pattern matcher
     counts: dict[str, int] = defaultdict(int)
-
     for key, vname, vtype, value, lineno in parse_reg_export(text):
-        ref = f"{name}:L{lineno}"
-        lkey = key.lower()
-        sval = value if isinstance(value, str) else ""
-        if _AUTORUN.search(key) and vname != "(Default)":
-            counts["autorun"] += 1
-            rec = result.add_record(RecordData("persistence", "windows.registry.autorun", ref,
-                                               f"Autostart {key}\\{vname} = {sval[:300]}", vname,
-                                               attributes={"key": key, "value": vname, "data": sval}))
-            if any(p in sval.lower() for p in bad_paths):
-                result.add_finding(FindingData(
-                    "WIN-REG-001", f"Autostart entry runs from a user-writable location: {vname}", "high", "medium",
-                    FindingBasis.OBSERVED, f"{key}\\{vname} = {sval[:300]}", [rec.key], attack_candidates=["T1547.001"]))
-            analyzer.patterns(rec, sval, "registry")
-        elif lkey.endswith("\\winlogon") and vname.lower() in ("shell", "userinit"):
-            counts["winlogon"] += 1
-            rec = result.add_record(RecordData("persistence", "windows.registry.winlogon", ref,
-                                               f"Winlogon {vname} = {sval}", vname, attributes={"key": key, "data": sval}))
-            expected = "explorer.exe" if vname.lower() == "shell" else "userinit.exe"
-            entries = [e.strip().lower() for e in sval.split(",") if e.strip()]
-            if any(not e.endswith(expected) for e in entries):
-                result.add_finding(FindingData(
-                    "WIN-REG-002", f"Winlogon {vname} value modified", "high", "high", FindingBasis.OBSERVED,
-                    f"Expected only {expected}; found: {sval}", [rec.key], attack_candidates=["T1547.004"]))
-        elif "\\image file execution options\\" in lkey and vname.lower() == "debugger":
-            counts["ifeo"] += 1
-            target = key.split("\\")[-1]
-            rec = result.add_record(RecordData("persistence", "windows.registry.ifeo_debugger", ref,
-                                               f"IFEO debugger for {target}: {sval}", target, attributes={"data": sval}))
-            result.add_finding(FindingData(
-                "WIN-REG-003", f"Image File Execution Options debugger set for {target}", "high", "high",
-                FindingBasis.OBSERVED, f"Launching {target} actually runs: {sval}", [rec.key],
-                attack_candidates=["T1546.012"]))
-        elif re.search(r"\\services\\[^\\]+$", lkey) and vname.lower() == "imagepath":
-            counts["service"] += 1
-            svc = key.split("\\")[-1]
-            rec = result.add_record(RecordData("persistence", "windows.registry.service", ref,
-                                               f"Service {svc} ImagePath = {sval[:300]}", svc, attributes={"data": sval}))
-            if any(p in sval.lower() for p in bad_paths):
-                result.add_finding(FindingData(
-                    "WIN-REG-004", f"Service {svc} binary in a user-writable location", "high", "medium",
-                    FindingBasis.OBSERVED, f"ImagePath {sval}", [rec.key], attack_candidates=["T1543.003"]))
-            analyzer.patterns(rec, sval, "service")
-        elif "\\userassist\\" in lkey and lkey.endswith("\\count") and isinstance(value, bytes):
-            counts["userassist"] += 1
-            program = _rot13(vname)
-            run_count = struct.unpack_from("<I", value, 4)[0] if len(value) >= 8 else None
-            stamp = filetime_to_stamp(struct.unpack_from("<Q", value, 60)[0]) if len(value) >= 68 else NO_STAMP
-            result.add_record(RecordData("execution", "windows.registry.userassist", ref,
-                                         f"UserAssist: {program} run {run_count} time(s)", stamp, program,
-                                         attributes={"program": program, "run_count": run_count}))
-        elif "\\bam\\state\\usersettings\\" in lkey and isinstance(value, bytes) and len(value) >= 8:
-            counts["bam"] += 1
-            stamp = filetime_to_stamp(struct.unpack_from("<Q", value, 0)[0])
-            result.add_record(RecordData("execution", "windows.registry.bam", ref,
-                                         f"BAM last execution of {vname} (user SID {key.split(chr(92))[-1]})",
-                                         stamp, vname, attributes={"path": vname, "sid": key.split("\\")[-1]}))
-        elif re.search(r"\\enum\\usbstor\\[^\\]+\\[^\\]+$", lkey) and vname.lower() == "friendlyname":
-            counts["usb"] += 1
-            parts = key.split("\\")
-            result.add_record(RecordData("device", "windows.registry.usbstor", ref,
-                                         f"USB storage device {sval} (serial {parts[-1]})", parts[-1],
-                                         attributes={"device_class": parts[-2], "serial": parts[-1], "friendly_name": sval}))
-        elif lkey.endswith("\\explorer\\runmru") and vname.lower() != "mrulist":
-            counts["runmru"] += 1
-            cmd = sval.rsplit("\\1", 1)[0]
-            rec = result.add_record(RecordData("execution", "windows.registry.runmru", ref,
-                                               f"Run dialog command: {cmd}", cmd, attributes={"command": cmd}))
-            analyzer.patterns(rec, cmd, "cmdline")
-
+        _registry_value(result, analyzer, rules.get("suspicious_paths", []), counts, key, vname, value,
+                        f"{name}:L{lineno}")
     if counts.get("usb"):
         result.limit("USB first/last connection times live in key last-write times, which .reg exports do not contain.")
     result.limit(".reg exports omit key last-write timestamps; only values that embed FILETIMEs (UserAssist, BAM) are dated.")
     result.summary = {"artifact_counts": dict(counts), "records": len(result.records), "findings": len(result.findings)}
+    return result
+
+
+# --------------------------------------------------------------------------- raw hives (regipy)
+MAX_HIVE_KEYS = 500_000
+
+
+def _walk_hive(nk, path: str, depth: int = 0):
+    """Depth-first walk yielding (path, nk_record). Recursion is bounded; regipy records are lazy."""
+    yield path, nk
+    if depth > 64 or not nk.subkey_count:
+        return
+    for sub in nk.iter_subkeys():
+        if hasattr(sub, "name"):
+            yield from _walk_hive(sub, f"{path}\\{sub.name}", depth + 1)
+
+
+@register("windows.registry_hive", "windows",
+          "Raw registry hive (NTUSER.DAT, SYSTEM, SOFTWARE, UsrClass.dat) via regipy: autostarts, services, IFEO, "
+          "Winlogon, UserAssist, BAM, USBSTOR, RunMRU with key last-write times",
+          ("registry_hive", "file"), requires=("regipy",))
+def analyze_registry_hive(ctx: AnalysisContext) -> EngineResult:
+    result = EngineResult()
+    if importlib.util.find_spec("regipy") is None:
+        result.tool_unavailable = True
+        result.limit("regipy is not installed (pip install regipy); raw hives cannot be parsed. "
+                     "Alternatively export the keys with `reg export` and use windows.reg_export.")
+        return result
+    with ctx.path.open("rb") as fh:
+        header = fh.read(48)
+    if header[:4] != b"regf":
+        result.limit("File is not a raw registry hive (missing 'regf' signature).")
+        return result
+    from regipy import __version__ as regipy_version  # noqa: PLC0415
+    from regipy.exceptions import RegipyException  # noqa: PLC0415
+    from regipy.registry import RegistryHive  # noqa: PLC0415
+
+    result.tools.append(ToolUse("regipy", regipy_version, None))
+    primary, secondary = struct.unpack_from("<II", header, 4)
+    if primary != secondary:
+        result.limit(f"Hive is dirty (sequence numbers {primary} != {secondary}): changes still in the "
+                     ".LOG1/.LOG2 transaction logs were NOT applied. Replay them (e.g. regipy-process-transaction-logs) "
+                     "on a copy for complete results.")
+    try:
+        hive = RegistryHive(str(ctx.path))
+    except Exception as exc:  # regipy/construct raise many types for malformed input
+        result.limit(f"regipy could not open the hive: {type(exc).__name__}: {exc}")
+        return result
+
+    rules = _rules(ctx)
+    bad_paths = rules.get("suspicious_paths", [])
+    name = ctx.original_filename
+    analyzer = _EventAnalyzer(ctx, result, name)
+    counts: dict[str, int] = defaultdict(int)
+    keys = values = errors = 0
+    for path, nk in _walk_hive(hive.root, ""):
+        keys += 1
+        if keys > MAX_HIVE_KEYS:
+            result.limit(f"Stopped after {MAX_HIVE_KEYS} keys.")
+            break
+        if not nk.values_count:
+            continue
+        key_stamp = filetime_to_stamp(nk.header.last_modified, None)
+        if key_stamp.utc:
+            key_stamp = Stamp(key_stamp.utc, f"key last write {key_stamp.utc.isoformat()}", key_stamp.tz_status)
+        try:
+            for val in nk.iter_values(trim_values=False):
+                values += 1
+                _registry_value(result, analyzer, bad_paths, counts, path or "\\", val.name, val.value,
+                                f"{name}:{path or chr(92)}\\{val.name}", key_stamp)
+        except (RegipyException, Exception) as exc:  # one corrupt key must not hide the rest
+            errors += 1
+            if errors <= 5:
+                result.limit(f"Could not read values of {path}: {type(exc).__name__}")
+    if errors > 5:
+        result.limit(f"{errors} keys had unreadable values in total.")
+    result.limit("Key last-write times date the whole key, not an individual value; they are recorded as "
+                 "'key_last_write' and only used as the event time for single-purpose keys (service, USB device, IFEO) "
+                 "and Run keys.")
+    result.summary = {"hive_name": hive.name, "hive_type": hive.hive_type, "keys": keys, "values": values,
+                      "artifact_counts": dict(counts), "records": len(result.records),
+                      "findings": len(result.findings)}
     return result

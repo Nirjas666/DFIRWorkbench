@@ -13,7 +13,7 @@ tzdata>=2026.6; sys_platform == "win32"
 
 # optional forensic libraries (modules report tool_unavailable without them)
 python-evtx>=0.8.1        # windows.evtx
-regipy>=6.5.0             # raw registry hives (planned module)
+regipy>=6.5.0             # windows.registry_hive (raw NTUSER.DAT / SYSTEM / SOFTWARE hives)
 volatility3>=2.28.2       # memory.volatility (provides vol / vol.exe)
 yara-python>=4.5.4        # malware.yara
 
