@@ -1,0 +1,16 @@
+# Local deployment. The port is published on 127.0.0.1 only.
+#   docker compose up -d --build
+#   docker compose run --rm dfirworkbench user create admin --role admin
+#   docker compose run --rm dfirworkbench demo          (optional synthetic demo case)
+services:
+  dfirworkbench:
+    build: .
+    image: dfirworkbench:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - dfir-data:/data
+      - ./import:/import:ro        # optional: server-side evidence import folder (read-only)
+    restart: unless-stopped
+volumes:
+  dfir-data:
