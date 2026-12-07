@@ -62,7 +62,7 @@ export async function attackTab(root, inv) {
     el("div", { class: "panel row" }, session.can("analyst") ? rebuild : null, layerBtn,
       el("label", { class: "inline" }, showWeak, "Show weak (not counted)"), el("span", { class: "spacer" }),
       el("span", { class: "small muted" }, "observed = recorded directly · suspected = inferred · weak = low-confidence only · confirmed = analyst decision")),
-    el("div", { class: "grid cols-2" }, el("div", { class: "panel" }, matrix), el("div", { class: "side" }, side)));
+    el("div", { class: "grid split" }, el("div", { class: "panel" }, matrix), el("div", { class: "side" }, side)));
   mount(side, empty("Select a technique to see the evidence behind it."));
   await refresh();
 }
