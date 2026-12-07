@@ -287,6 +287,12 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1 (local only)")
     sv.add_argument("--port", type=int, default=8000)
 
+    dm = sub.add_parser("demo", help="Build a complete SYNTHETIC demo investigation through the real workflow")
+    dm.add_argument("--create-user", metavar="USERNAME",
+                    help="also create a lead account (password prompted, or $DFIR_NEW_PASSWORD)")
+    dm.add_argument("--export-samples", metavar="FOLDER",
+                    help="only write the synthetic sample files to FOLDER (no database is created)")
+
     li = sub.add_parser("import-legacy", help="Import cases from the original JSON store (read-only)")
     li.add_argument("--legacy-root", default=str(PROJECT_ROOT), help="Folder containing data/cases")
     li.add_argument("--by", required=True)
@@ -295,6 +301,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(args: argparse.Namespace) -> int:
     # Commands that need no database: never create a data directory for them.
+    if args.command == "demo" and args.export_samples:
+        from .demo import export_samples
+
+        _print({"written": [str(p) for p in export_samples(args.export_samples)]})
+        return 0
     if args.command == "hash":
         _print(hash_file(args.path, args.alg or ("sha256", "sha512")))
         return 0
@@ -315,6 +326,7 @@ def run(args: argparse.Namespace) -> int:
 
         from .api import create_app
 
+        _check_port_free(args.host, args.port)
         if args.host not in ("127.0.0.1", "localhost", "::1"):
             print(f"WARNING: listening on {args.host}; use TLS (reverse proxy) and strong passwords when exposing "
                   "the API beyond this machine.", file=sys.stderr)
@@ -468,22 +480,52 @@ def run(args: argparse.Namespace) -> int:
             _print(wb.workspace(args.investigation_id))
         elif args.command == "user":
             if args.action == "create":
-                import getpass
-                import os
-
-                password = os.environ.get("DFIR_NEW_PASSWORD")
-                if not password:
-                    password = getpass.getpass(f"Password for {args.username} (min 12 chars): ")
-                    if getpass.getpass("Repeat password: ") != password:
-                        raise WorkbenchError("Passwords do not match")
-                _print(wb.create_user(args.username, password, args.role, args.display_name, actor="CLI"))
+                _print(wb.create_user(args.username, _new_password(args.username), args.role, args.display_name,
+                                      actor="CLI"))
             else:
                 _print(wb.list_users())
+        elif args.command == "demo":
+            from .demo import build_demo
+
+            if args.create_user:
+                password = _new_password(args.create_user)
+                wb.create_user(args.create_user, password, "lead", "Demo lead", actor="CLI")
+                print(f"Created lead account {args.create_user!r}")
+            summary = build_demo(wb)
+            print()
+            print("Start the interface with:  python -m dfirworkbench serve   (then open http://127.0.0.1:8000)")
+            _print(summary)
         elif args.command == "import-legacy":
             _print(wb.import_legacy(args.legacy_root, args.by))
         return 0
     finally:
         wb.close()
+
+
+def _check_port_free(host: str, port: int) -> None:
+    """Fail early with a clear hint instead of uvicorn's raw socket error (e.g. Jenkins already on 8000)."""
+    import socket
+
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind((host, port))
+        except OSError as exc:
+            raise WorkbenchError(
+                f"Cannot listen on {host}:{port} ({exc.strerror or exc}). Another program is probably using that "
+                f"port. Pick a free one, for example:  python -m dfirworkbench serve --port 8090") from exc
+
+
+def _new_password(username: str) -> str:
+    import getpass
+    import os
+
+    password = os.environ.get("DFIR_NEW_PASSWORD")
+    if not password:
+        password = getpass.getpass(f"Password for {username} (min 12 chars): ")
+        if getpass.getpass("Repeat password: ") != password:
+            raise WorkbenchError("Passwords do not match")
+    return password
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -145,10 +145,11 @@ class Workbench:
                 for m in sorted(MODULES.values(), key=lambda m: m.name)]
 
     def tool_status(self) -> dict[str, Any]:
-        from .core.tools import status_dict
+        from .core.tools import EXTERNAL_PRODUCERS, status_dict
 
         return {"tools": [status_dict(s) for s in self.tools.all_status()],
-                "python_libraries": self.tools.python_libraries()}
+                "python_libraries": self.tools.python_libraries(),
+                "external_producers": EXTERNAL_PRODUCERS}
 
     def run_analysis(self, evidence_id: str, module: str, performed_by: str,
                      options: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -72,3 +72,28 @@ def test_decoders_are_defensive():
     assert parse_tls_client_hello(b"\x17\x03\x03" + b"\x00" * 60) is None  # not a handshake record
     overflow = b"\x16\x03\x01\x00\x40\x01\x00\x00\x3c\x03\x03" + b"\x00" * 32 + b"\xff" + b"\x00" * 20
     assert parse_tls_client_hello(overflow) is None  # session-id length runs past the buffer
+
+
+def test_session_pcap_is_protocol_correct(tmp_path):
+    """The capture fed to real Zeek/Suricata in CI: full handshakes, valid checksums, HTTP responses."""
+    import struct as _st
+
+    from dfirworkbench.analysis.base import AnalysisContext as _Ctx
+    from dfirworkbench.analysis.network import analyze_pcap as _ap
+    from dfirworkbench.core.tools import ToolRegistry as _TR
+    from dfirworkbench.demo.synthetic import _csum, session_pcap
+
+    data = session_pcap()
+    p = tmp_path / "session.pcap"
+    p.write_bytes(data)
+    r = _ap(_Ctx(p, p.name, "pcap", {}, _TR()))
+    assert any("payload.exe" in x.description for x in r.records if x.artifact_type == "network.http.request")
+    assert "NET-HTTP-002" in {f.rule_id for f in r.findings}
+    off, checked = 24, 0                       # verify every IPv4 header checksum
+    while off < len(data):
+        incl = _st.unpack_from("<I", data, off + 8)[0]
+        frame = data[off + 16: off + 16 + incl]
+        assert _csum(frame[14:34]) == 0
+        checked += 1
+        off += 16 + incl
+    assert checked > 50

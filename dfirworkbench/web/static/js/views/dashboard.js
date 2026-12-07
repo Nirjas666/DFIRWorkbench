@@ -20,7 +20,7 @@ export async function dashboardView(root) {
       kpi("Artifact records", d.records, "normalised observations"),
       kpi("Indicators", d.indicators, `${d.intel_matches} watchlist match(es)`),
       kpi("Watchlist", d.watchlist, "local IOC database entries"),
-      kpi("Forensic tools", `${d.tools.installed}/${d.tools.total}`, "external tools detected")),
+      kpi("Forensic tools", `${d.tools.available}/${d.tools.total}`, "ready (executable or library fallback)")),
     el("div", { class: "grid cols-2" },
       el("div", { class: "panel" }, el("h2", {}, "Findings by severity"),
         d.findings.total ? barChart(sevItems) : empty("No findings yet. Run an analysis module on evidence.")),
@@ -57,9 +57,15 @@ export async function dashboardView(root) {
       el("div", { class: "panel" }, el("h2", {}, "Tool availability"),
         table([
           { label: "Tool", key: "name" },
-          { label: "Status", render: (r) => (r.installed ? el("span", { class: "badge st-verified" }, "installed") : el("span", { class: "badge st-tool_unavailable" }, "missing")) },
+          { label: "Status", render: (r) => toolBadge(r) },
           { label: "Version", render: (r) => r.version || "—" },
         ], d.tools.items),
         el("p", { class: "small muted" }, "Python libraries: ",
           d.tools.python_libraries.map((l) => `${l.module} ${l.installed ? "✓" : "✗"}`).join(" · ")))));
+}
+
+export function toolBadge(t) {
+  if (t.installed) return el("span", { class: "badge st-verified" }, "installed");
+  if (t.available) return el("span", { class: "badge st-verified" }, `ready via ${t.available_via}`);
+  return el("span", { class: "badge st-tool_unavailable" }, "not installed");
 }

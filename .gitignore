@@ -15,3 +15,7 @@ workbench_data/
 .venv/
 .pytest_cache/
 *.egg-info/
+
+# Portable forensic tool binaries unzipped by the analyst (see tools/README.md)
+tools/*
+!tools/README.md

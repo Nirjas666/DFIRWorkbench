@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from dfirworkbench.analysis.base import AnalysisContext
-from dfirworkbench.analysis.windows import analyze_events_xml, analyze_evtx, analyze_reg_export, parse_reg_export
+from dfirworkbench.analysis.windows import analyze_events_xml, analyze_evtx, analyze_reg_export, analyze_registry_hive, parse_reg_export
 from dfirworkbench.core.tools import ToolRegistry
 
 from . import synth
@@ -107,7 +107,7 @@ def test_reg_export(tmp_path):
 
 def test_reg_export_rejects_raw_hive(tmp_path):
     r = analyze_reg_export(ctx(tmp_path, "NTUSER.DAT", b"regf" + b"\x00" * 100, "registry_hive"))
-    assert any("regipy" in lim for lim in r.limitations)
+    assert any("windows.registry_hive" in lim for lim in r.limitations)
 
 
 def test_reg_parser_handles_quotes_and_continuations():
@@ -118,3 +118,42 @@ def test_reg_parser_handles_quotes_and_continuations():
     assert rows['a "quoted" name'] == ("REG_SZ", "C:\\path\\file.exe")
     assert rows["b"] == ("REG_EXPAND_SZ", "C:\\")
     assert rows["c"] == ("REG_DWORD", 42)
+
+
+regipy = pytest.importorskip("regipy")
+
+
+def test_registry_hive_ntuser(tmp_path):
+    r = analyze_registry_hive(ctx(tmp_path, "NTUSER.DAT", synth.ntuser_hive(), "registry_hive"))
+    assert r.tools[0].name == "regipy" and r.tools[0].version
+    assert {"WIN-REG-001", "WIN-CMD-001"} <= set(ids(r))
+    types = {x.artifact_type for x in r.records}
+    assert {"windows.registry.autorun", "windows.registry.userassist", "windows.registry.runmru"} <= types
+    ua = next(x for x in r.records if x.artifact_type == "windows.registry.userassist")
+    assert ua.attributes == {"program": r"C:\Users\alice\Downloads\tool.exe", "run_count": 7}
+    assert ua.stamp.utc == synth.UA_TIME
+    run = next(x for x in r.records if x.entity == "Updater")
+    assert run.stamp.utc == synth.KEY_TIME and run.attributes["key_last_write"].startswith("key last write")
+    assert run.source_ref == r"NTUSER.DAT:\Software\Microsoft\Windows\CurrentVersion\Run\Updater"
+    assert sum(f.rule_id == "WIN-REG-001" for f in r.findings) == 1      # OneDrive is not flagged
+    assert r.summary["values"] == 5 and not any("dirty" in lim for lim in r.limitations)
+
+
+def test_registry_hive_system_service_bam_usb(tmp_path):
+    r = analyze_registry_hive(ctx(tmp_path, "SYSTEM", synth.system_hive(), "registry_hive"))
+    assert "WIN-REG-004" in ids(r)
+    svc = next(x for x in r.records if x.entity == "updsvc")
+    assert svc.stamp.utc == synth.SERVICE_KEY_TIME
+    assert next(x for x in r.records if x.artifact_type == "windows.registry.bam").stamp.utc == synth.BAM_TIME
+    usb = next(x for x in r.records if x.artifact_type == "windows.registry.usbstor")
+    assert usb.stamp.utc == synth.USB_KEY_TIME and usb.attributes["serial"] == "0019E06B9C85F9A0F7550C20&0"
+    assert not any(f.rule_id == "WIN-REG-004" and "Dhcp" in f.title for f in r.findings)
+
+
+def test_registry_hive_dirty_and_invalid(tmp_path):
+    r = analyze_registry_hive(ctx(tmp_path, "NTUSER.DAT", synth.ntuser_hive(dirty=True), "registry_hive"))
+    assert any("dirty" in lim and "NOT applied" in lim for lim in r.limitations) and r.records
+    r2 = analyze_registry_hive(ctx(tmp_path, "x.dat", b"not a hive" * 10, "registry_hive"))
+    assert not r2.records and any("regf" in lim for lim in r2.limitations)
+    r3 = analyze_registry_hive(ctx(tmp_path, "y.dat", b"regf" + b"\xff" * 200, "registry_hive"))
+    assert not r3.records and r3.limitations

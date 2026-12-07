@@ -54,13 +54,13 @@ export async function timelineTab(root, inv) {
     tl.clock_adjustments.length ? el("div", { class: "notice" }, "Clock offsets applied: ",
       tl.clock_adjustments.map((a) => `${a.offset_seconds}s on ${a.evidence_id.slice(0, 8)}… (${a.reason})`).join("; ")) : null);
     mount(list, table([
-      { label: "Time (UTC)", render: (e) => el("span", { class: "mono" }, fmtTime(e.timestamp_utc_adjusted || e.timestamp_utc)) },
+      { label: "Time (UTC)", render: (e) => el("span", { class: "mono nowrap" }, fmtTime(e.timestamp_utc_adjusted || e.timestamp_utc)) },
       { label: "Sev", render: (e) => (e.max_severity ? sev(e.max_severity) : "") },
-      { label: "Source", key: "evidence_name" },
-      { label: "Category", key: "category" },
+      { label: "Source", render: (e) => el("span", { class: "nowrap" }, e.evidence_name) },
+      { label: "Category", render: (e) => el("span", { class: "nowrap" }, e.category) },
       { label: "Event", render: (e) => el("div", {}, e.description,
         e.ioc_matches.length ? el("div", {}, badge(`IOC: ${e.ioc_matches.map((m) => m.value).join(", ")}`, "sev-high")) : null) },
-      { label: "Time basis", render: (e) => el("span", { class: "small muted" }, `${e.time_confidence} (${e.source_timezone || "?"})`) },
+      { label: "Time basis", render: (e) => el("span", { class: "small muted nowrap", title: e.source_timezone || "" }, e.time_confidence) },
     ], tl.events, { emptyText: "No dated events match. Run analyses first, or relax the filters.",
       rowClass: (e) => (e.highlights.length ? "hl" : ""), onRow: (e, tr) => {
         list.querySelectorAll("tr.selected").forEach((x) => x.classList.remove("selected"));
@@ -145,7 +145,7 @@ export async function timelineTab(root, inv) {
       apply, session.can("analyst") ? [csvBtn, jsonBtn] : null));
   form.addEventListener("submit", (ev) => { ev.preventDefault(); load(); });
   mount(root, form, el("div", { class: "panel" }, chart),
-    el("div", { class: "grid cols-2" }, el("div", { class: "panel" }, el("h2", {}, "Events"), list), el("div", { class: "side" }, side)),
+    el("div", { class: "grid split" }, el("div", { class: "panel" }, el("h2", {}, "Events"), list), el("div", { class: "side" }, side)),
     extra);
   mount(side, empty("Select an event to see its full provenance and context."));
   await load();

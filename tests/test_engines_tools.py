@@ -135,3 +135,37 @@ def test_bodyfile_macb(tmp_path):
     assert labels == [("/etc/passwd", ".a.."), ("/etc/passwd", "m.c."), ("/tmp/.x/a b|c.sh", "macb")]
     assert r.summary == {"entries": 2, "deleted_entries": 1, "records": 3, "findings": len(r.findings)}
     assert any(f.rule_id == "DSK-FILE-001" for f in r.findings)
+
+
+def test_portable_tools_folder_is_searched(monkeypatch, tmp_path):
+    """A tool unzipped into DFIR_TOOLS_DIR/<release>/bin is found without touching PATH."""
+    bin_dir = tmp_path / "tools" / "sleuthkit-test" / "bin"
+    bin_dir.mkdir(parents=True)
+    exe = "fakeprobe.exe" if sys.platform == "win32" else "fakeprobe"
+    target = bin_dir / exe
+    shutil.copy(sys.executable, target)
+    monkeypatch.setenv("DFIR_TOOLS_DIR", str(tmp_path / "tools"))
+    reg = ToolRegistry(specs={"probe": ToolSpec("probe", (exe,), ("--version",), "test", "-", "-",
+                                                version_regex=r"Python (\d+\.\d+\.\d+)", used_by=("x.y",))})
+    st = reg.status("probe")
+    assert st.installed and st.available and st.available_via == "executable"
+    assert Path(st.path) == target.resolve() and st.used_by == ["x.y"]
+
+
+def test_library_fallback_counts_as_available(monkeypatch, tmp_path):
+    monkeypatch.setenv("DFIR_TOOLS_DIR", str(tmp_path / "none"))
+    reg = ToolRegistry(specs={"ghost": ToolSpec("ghost", ("definitely-not-installed-xyz",), ("-V",), "", "", "",
+                                                python_module="json", used_by=("m.x",), alternative="json library")})
+    st = reg.status("ghost")
+    assert not st.installed and st.available and st.available_via == "json library"
+    assert "m.x uses the json library" in st.detail
+
+
+def test_tool_status_lists_only_tools_modules_run(wb):
+    from dfirworkbench.analysis import MODULES
+
+    status = wb.tool_status()
+    for t in status["tools"]:
+        assert t["used_by"], f"{t['name']} is listed but no module runs it"
+        assert all(m in MODULES for m in t["used_by"])
+    assert {p["module"] for p in status["external_producers"]} == {"network.zeek", "network.suricata", "timeline.plaso"}

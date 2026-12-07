@@ -101,4 +101,7 @@ pre { white-space: pre-wrap; word-break: break-word; background: #0d1320; paddin
 .tech.observed { border-left: 4px solid var(--medium); } .tech.suspected { border-left: 4px solid #f7d58b; }
 .tech.weak { opacity: .55; border-left: 4px solid var(--info); } .tech.confirmed { border-left: 4px solid var(--critical); background: #3a1620; }
 .tech.rejected { opacity: .4; text-decoration: line-through; }
-.side { position: sticky; top: 70px; }
+.side { position: sticky; top: 70px; align-self: start; max-height: calc(100vh - 84px); overflow: auto; }
+.split { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
+@media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .side { position: static; max-height: none; } }
+.nowrap { white-space: nowrap; word-break: normal; }

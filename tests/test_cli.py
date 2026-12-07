@@ -59,3 +59,19 @@ def test_cli_rejects_naive_acquisition_time(tmp_path, capsys, make_file):
     code, _, err = _run(capsys, *d, "evidence", "add", inv["id"], str(make_file()), "--by", "x",
                         "--acquired-at", "2026-11-27T10:00:00")
     assert code == EXIT_ERROR and "timezone" in err
+
+
+def test_serve_reports_busy_port_clearly(tmp_path, capsys):
+    import socket
+
+    from dfirworkbench.cli import main as cli_main
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        port = busy.getsockname()[1]
+        rc = cli_main(["--data-dir", str(tmp_path / "d"), "serve", "--port", str(port)])
+    assert rc != 0
+    err = capsys.readouterr().err
+    assert f"127.0.0.1:{port}" in err and "--port" in err
+    assert not (tmp_path / "d").exists()

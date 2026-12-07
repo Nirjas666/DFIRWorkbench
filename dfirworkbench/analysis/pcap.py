@@ -359,9 +359,16 @@ def parse_tls_client_hello(payload: bytes) -> dict | None:
         return None
 
 
+INTERNAL_NETS = tuple(ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "fc00::/7", "fe80::/10", "::1/128"))
+
+
 def is_internal(ip: str) -> bool:
+    """RFC 1918 / CGNAT / loopback / link-local / ULA. Documentation ranges (RFC 5737/3849) count as external,
+    because Python's is_private includes them although they never appear on an organisation's own network."""
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return addr.is_private or addr.is_loopback or addr.is_link_local
+    return any(addr in net for net in INTERNAL_NETS if net.version == addr.version)
