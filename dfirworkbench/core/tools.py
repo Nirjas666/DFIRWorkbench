@@ -37,62 +37,57 @@ class ToolSpec:
     install_linux: str
     version_regex: str = r"(\d+\.\d+(?:\.\d+)?)"
     python_module: str | None = None   # when the tool is (also) usable as a Python library
+    used_by: tuple[str, ...] = ()      # analysis modules that execute this tool
+    alternative: str = ""              # what the module uses instead when the executable is missing
 
 
+TSK_WIN = ("Download the Windows zip from https://www.sleuthkit.org/sleuthkit/download.php and unzip it into "
+           "the project's tools folder (or set DFIR_TOOL_FLS etc.)")
+
+# Only tools that an analysis module actually executes are listed here. Zeek, Suricata and Plaso are run
+# outside the workbench (their output is imported), see EXTERNAL_PRODUCERS.
 TOOL_SPECS: dict[str, ToolSpec] = {
     s.name: s
     for s in [
         ToolSpec("volatility3", ("vol", "vol.exe", "vol.py"), ("-h",),
                  "Memory image analysis (windows.* / linux.* plugins)",
-                 "py -3.12 -m pip install volatility3  (inside the project .venv)",
-                 "python3 -m pip install volatility3", r"Volatility 3 Framework (\d+\.\d+\.\d+)", "volatility3"),
+                 r".venv\Scripts\python.exe -m pip install volatility3",
+                 "python3 -m pip install volatility3", r"Volatility 3 Framework (\d+\.\d+\.\d+)", "volatility3",
+                 used_by=("memory.volatility",)),
         ToolSpec("yara", ("yara", "yara64", "yara64.exe", "yara.exe"), ("--version",),
                  "Pattern/signature matching of files",
-                 "Download from https://github.com/VirusTotal/yara/releases or pip install yara-python",
-                 "sudo apt install yara", python_module="yara"),
-        ToolSpec("yara-x", ("yr", "yr.exe"), ("--version",), "Next-generation YARA engine",
-                 "Download from https://github.com/VirusTotal/yara-x/releases", "cargo install yara-x-cli"),
-        ToolSpec("tshark", ("tshark", "tshark.exe"), ("--version",), "Deep packet dissection of PCAP/PCAPNG",
-                 "Install Wireshark (includes TShark) from https://www.wireshark.org/download.html",
-                 "sudo apt install tshark"),
+                 "Optional: yara-python (already in requirements.txt) is used when the CLI is absent. CLI: "
+                 "https://github.com/VirusTotal/yara/releases, unzip into the project's tools folder",
+                 "sudo apt install yara", python_module="yara", used_by=("malware.yara",),
+                 alternative="yara-python library"),
         ToolSpec("mmls", ("mmls", "mmls.exe"), ("-V",), "Sleuth Kit: partition table listing",
-                 "Download The Sleuth Kit Windows build from https://www.sleuthkit.org/sleuthkit/download.php",
-                 "sudo apt install sleuthkit"),
+                 TSK_WIN, "sudo apt install sleuthkit", used_by=("disk.tsk",)),
         ToolSpec("fsstat", ("fsstat", "fsstat.exe"), ("-V",), "Sleuth Kit: file system details",
-                 "Part of The Sleuth Kit", "sudo apt install sleuthkit"),
+                 TSK_WIN, "sudo apt install sleuthkit", used_by=("disk.tsk",)),
         ToolSpec("fls", ("fls", "fls.exe"), ("-V",), "Sleuth Kit: file listing incl. deleted entries, bodyfile output",
-                 "Part of The Sleuth Kit", "sudo apt install sleuthkit"),
-        ToolSpec("istat", ("istat", "istat.exe"), ("-V",), "Sleuth Kit: inode/MFT entry metadata",
-                 "Part of The Sleuth Kit", "sudo apt install sleuthkit"),
-        ToolSpec("icat", ("icat", "icat.exe"), ("-V",), "Sleuth Kit: extract file content by inode",
-                 "Part of The Sleuth Kit", "sudo apt install sleuthkit"),
-        ToolSpec("log2timeline", ("log2timeline.py", "log2timeline"), ("--version",), "Plaso super-timeline extraction",
-                 "Use the Plaso Docker image (log2timeline/plaso)", "sudo apt install plaso-tools"),
-        ToolSpec("psort", ("psort.py", "psort"), ("--version",), "Plaso timeline sorting/output",
-                 "Use the Plaso Docker image (log2timeline/plaso)", "sudo apt install plaso-tools"),
-        ToolSpec("exiftool", ("exiftool", "exiftool.exe"), ("-ver",), "File metadata extraction",
-                 "Download from https://exiftool.org", "sudo apt install libimage-exiftool-perl"),
-        ToolSpec("capa", ("capa", "capa.exe"), ("--version",), "Capability detection in executables",
-                 "Download from https://github.com/mandiant/capa/releases", "pip install flare-capa"),
-        ToolSpec("strings", ("strings", "strings.exe", "strings64.exe"), ("--version",), "Printable string extraction",
-                 "Sysinternals Strings: https://learn.microsoft.com/sysinternals/downloads/strings",
-                 "sudo apt install binutils"),
-        ToolSpec("file", ("file", "file.exe"), ("--version",), "File type identification (libmagic)",
-                 "Included with Git for Windows (Git Bash)", "sudo apt install file"),
+                 TSK_WIN, "sudo apt install sleuthkit", used_by=("disk.tsk",)),
         ToolSpec("wevtutil", ("wevtutil.exe",), ("/?",), "Windows built-in: convert .evtx to XML (Windows only)",
-                 "Built into Windows (C:\\Windows\\System32\\wevtutil.exe)", "Not available on Linux; use python-evtx",
-                 version_regex=NO_VERSION),
-        ToolSpec("clamscan", ("clamscan", "clamscan.exe"), ("--version",), "ClamAV signature scanning",
-                 "Download from https://www.clamav.net/downloads", "sudo apt install clamav"),
+                 r"Built into Windows (C:\Windows\System32\wevtutil.exe)", "Not available on Linux; python-evtx is used",
+                 version_regex=NO_VERSION, python_module="Evtx", used_by=("windows.evtx",),
+                 alternative="python-evtx library"),
     ]
 }
+
+# Tools whose OUTPUT the workbench imports. They are not executed here, so they are not "detected".
+EXTERNAL_PRODUCERS = [
+    {"name": "Zeek", "module": "network.zeek", "produces": "conn/dns/http/ssl/files/notice logs (TSV or JSON)",
+     "how": "zeek -r capture.pcap (or the zeek/zeek Docker image); add the log folder as a .zip"},
+    {"name": "Suricata", "module": "network.suricata", "produces": "eve.json alerts and protocol events",
+     "how": "suricata -r capture.pcap (or the jasonish/suricata Docker image); add eve.json"},
+    {"name": "Plaso", "module": "timeline.plaso", "produces": "super-timeline (json_line, dynamic or l2tcsv)",
+     "how": "log2timeline.py + psort.py -o json_line (log2timeline/plaso Docker image); add the export"},
+]
 
 PYTHON_LIBS = {
     "Evtx": "python-evtx: parse binary .evtx files (pip install python-evtx)",
     "regipy": "regipy: parse raw registry hives (pip install regipy)",
     "pefile": "pefile: PE header/import analysis (pip install pefile)",
     "yara": "yara-python: in-process YARA matching (pip install yara-python)",
-    "scapy": "scapy: packet manipulation (pip install scapy)",
     "volatility3": "volatility3 as a library (pip install volatility3)",
 }
 
@@ -107,6 +102,9 @@ class ToolStatus:
     install_windows: str
     install_linux: str
     detail: str = ""
+    used_by: list[str] = field(default_factory=list)
+    available: bool = False            # the modules that need it can work (executable OR library alternative)
+    available_via: str | None = None   # "executable", the alternative's name, or None
 
 
 @dataclass
@@ -143,12 +141,27 @@ class ToolRegistry:
             return str(Path(override).resolve())
         # Also search the running interpreter's script folder (e.g. .venv\Scripts\vol.exe).
         scripts = str(Path(sys.executable).parent)
-        search = os.pathsep.join(p for p in (self.extra_path, scripts, os.environ.get("PATH", "")) if p)
+        search = os.pathsep.join(p for p in (self.extra_path, scripts, *self._tool_dirs(),
+                                             os.environ.get("PATH", "")) if p)
         for exe in spec.executables:
             found = shutil.which(exe, path=search)
             if found:
                 return str(Path(found).resolve())
         return None
+
+    @staticmethod
+    def _tool_dirs() -> list[str]:
+        """A portable tools folder (DFIR_TOOLS_DIR, default <project>/tools): itself, its sub-folders and their bin/.
+
+        Lets analysts unzip tool releases (e.g. The Sleuth Kit for Windows) without installing anything system-wide.
+        """
+        root = Path(os.environ.get("DFIR_TOOLS_DIR") or Path(__file__).resolve().parents[2] / "tools")
+        if not root.is_dir():
+            return []
+        dirs = [root]
+        for sub in sorted(p for p in root.iterdir() if p.is_dir()):
+            dirs += [sub, sub / "bin"]
+        return [str(d) for d in dirs if d.is_dir()]
 
     def status(self, name: str) -> ToolStatus:
         if name in self._cache:
@@ -169,10 +182,12 @@ class ToolRegistry:
                 detail = "version check timed out"
             elif not version:
                 detail = "found, but version could not be determined"
-        elif spec.python_module and importlib.util.find_spec(spec.python_module):
-            detail = f"Python module '{spec.python_module}' installed but no executable on PATH"
+        via = "executable" if path else None
+        if not path and spec.python_module and importlib.util.find_spec(spec.python_module):
+            via = spec.alternative or f"Python module {spec.python_module}"
+            detail = f"No executable found; {', '.join(spec.used_by) or spec.name} uses the {via} instead"
         st = ToolStatus(name, path is not None, path, version, spec.capabilities,
-                        spec.install_windows, spec.install_linux, detail)
+                        spec.install_windows, spec.install_linux, detail, list(spec.used_by), via is not None, via)
         self._cache[name] = st
         return st
 
